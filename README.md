@@ -38,3 +38,7 @@ python deidentify_html.py 문서폴더 -r -o 결과폴더 --anon-names
 - 그림 안의 글자는 읽지 못한다. 필요하면 `--images placeholder`를 쓴다.
 - 태국어·힌디어처럼 모음 기호가 따로 붙는 문자는 기호가 바뀌지 않아 표시가 어색해질 수 있다.
 - charset 선언이 없는 Shift_JIS·GB2312·Big5 문서는 `--encoding`을 지정해야 한다.
+
+## 라이선스
+
+MIT 라이선스를 따른다. 자세한 내용은 [LICENSE](LICENSE)를 참고한다.
