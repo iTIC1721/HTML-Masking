@@ -8,6 +8,7 @@
 - 글자 단위로 치환한다. 한글은 한글로, 영문은 같은 대소문자의 영문으로, 숫자는 숫자로,
   그 밖의 문자(일본어, 한자, 키릴 문자 등)는 같은 문자 체계의 글자로 바꾼다.
   공백, 문장 부호, 기호, 이모지는 그대로 두므로 글자 수와 줄바꿈이 원본과 같다.
+  영문은 좁은 글자(i, l, t 등), 보통 글자, 넓은 글자(m, w)끼리만 바꿔 비례폭 글꼴의 단어 폭을 유지한다.
 - 치환에 쓰는 글자는 그 문서에서 치환 대상인 글자 중에서 고른다. 문서에 내장된 폰트가
   일부 글자만 담은 서브셋이어도 글자가 깨지지 않고, 원본 인코딩(cp949 등)으로도 저장된다.
 - 태그 구조, class, id, href, style 속성(막대 너비 등)은 바꾸지 않는다.
@@ -32,6 +33,21 @@
     python deidentify_html.py 보고서.html --consistent                # 같은 단어 → 같은 가짜 단어
     python deidentify_html.py 보고서.html --images placeholder --check "홍길동,A-1234"
 
+견본 변환(진짜 같은 견본 문서용, 선택)
+    python deidentify_html.py 보고서.html --sample                     # 날짜 이동 + 숫자 일관 치환
+    python deidentify_html.py 보고서.html --sample --md-dates          # 12/10 같은 짧은 날짜도 이동
+    python deidentify_html.py 폴더 -r --sample --key 비밀키            # 여러 문서·여러 실행에서 같은 변환
+- 날짜는 모두 같은 날수만큼 옮겨 날짜 사이 간격을 유지한다(Google Cloud DLP의 date shift 방식).
+  --keep-weekday 는 7의 배수만큼 옮겨 요일도 유지한다. 대신 요일 패턴이 남아 이동 사실이 드러날 수 있다.
+  날짜 바로 뒤의 요일 표기("(수)", "금요일", "(Wed)")가 원래 날짜와 맞으면 새 요일로 고친다.
+- 숫자는 --numbers consistent 이면 같은 숫자를 늘 같은 가짜 숫자로 바꾼다(자릿수·쉼표·소수 자릿수 유지).
+  --numbers scale 은 모든 숫자에 같은 배율을 곱해 비율을 유지하지만, 원래 숫자 하나를 알면 배율이 드러난다.
+- 퍼센트(85.71%)와 시각(14:30)은 그대로 둔다. 영문이 붙은 번호(V12, R-41)는 일반 치환을 따른다.
+- 날짜 간격과 숫자 관계가 남으므로 강한 비식별화가 아니다. 공개 배포보다 데모·견본·테스트 데이터용이다.
+- consistent 방식은 비율을 지키지 않으므로, 그래프 막대 길이(style)와 본문 숫자가 서로 맞지 않게 된다.
+- 짧은 날짜(12/10)는 분수(4/4)와 구분하기 어려워, 문서의 다른 날짜와 가까운 달(±1개월)일 때만 날짜로 본다.
+- --key 는 명령 기록에 남을 수 있다. 같은 변환을 재현할 수 있는 열쇠이므로 문서와 함께 공유하지 않는다.
+
 목록 인자(--keep, --keep-words, --only-terms, --check, --attrs)는 쉼표로 구분한다.
 "@파일" 형식으로 주면 그 파일의 각 줄(또는 쉼표로 구분한 값)을 읽는다.
 
@@ -47,6 +63,9 @@
 import argparse
 import base64
 import codecs
+import datetime
+import hashlib
+import hmac
 import os
 import random
 import re
@@ -72,15 +91,25 @@ META_NAMES = {'author', 'description', 'keywords', 'subject', 'creator', 'publis
 INPUT_TEXT_TYPES = {'', 'text', 'search', 'email', 'tel', 'url', 'button', 'submit', 'reset'}
 
 # 문서에 쓰인 글자가 너무 적을 때 보충하는 글자(KS X 1001 범위의 흔한 음절)
+# 영문은 비례폭 글꼴에서 줄바꿈 위치가 바뀌지 않도록 폭이 비슷한 글자끼리 묶는다.
+LATIN_WIDTH = {
+    'latin-lower-narrow': 'fijlrt',
+    'latin-lower-wide': 'mw',
+    'latin-lower-normal': 'abcdeghknopqsuvxyz',
+    'latin-upper-narrow': 'IJ',
+    'latin-upper-wide': 'MW',
+    'latin-upper-normal': 'ABCDEFGHKLNOPQRSTUVXYZ',
+}
+LATIN_GROUP = {c: k for k, chars in LATIN_WIDTH.items() for c in chars}
 FALLBACK = {
-    'latin-lower': 'abcdefghijklmnopqrstuvwxyz',
-    'latin-upper': 'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
+    **LATIN_WIDTH,
     'digit-ascii': '0123456789',
     'hangul': '가나다라마바사아자차카타파하거너더러머버서어저처커터퍼허고노도로모보소오조초코'
               '토포호구누두루무부수우주추쿠투푸후그느드르므브스으즈츠크트프흐기니디리미비시이지치키티피히',
 }
 MIN_POOL = 8
-MASK = {'hangul': '가', 'latin-lower': 'x', 'latin-upper': 'X', 'digit-ascii': '0'}
+MASK = {'hangul': '가', 'latin-lower-normal': 'x', 'latin-lower-narrow': 'i', 'latin-lower-wide': 'm',
+        'latin-upper-normal': 'X', 'latin-upper-narrow': 'I', 'latin-upper-wide': 'M', 'digit-ascii': '0'}
 
 TAG_RE = re.compile(r'<(/?)([A-Za-z][^\s/>]*)((?:[^>"\']|"[^"]*"|\'[^\']*\')*)>')
 ATTR_RE = re.compile(r'(?P<pre>[\s/]+)(?P<name>[^\s=/>"\']+)'
@@ -102,7 +131,7 @@ def char_key(c):
     if not c.isalpha():
         return None
     if c.isascii():
-        return 'latin-lower' if c.islower() else 'latin-upper'
+        return LATIN_GROUP[c]
     try:
         script = unicodedata.name(c).split()[0]
     except ValueError:
@@ -130,7 +159,8 @@ def key_class(key):
 
 
 class Scrambler:
-    def __init__(self, mode, rnd, keep_classes=(), consistent=False, keep_words=(), only_terms=()):
+    def __init__(self, mode, rnd, keep_classes=(), consistent=False, keep_words=(), only_terms=(),
+                 dates_numbers=None):
         self.mode = mode
         self.rnd = rnd
         self.keep_classes = set(keep_classes)
@@ -142,14 +172,20 @@ class Scrambler:
         self.changed = 0
         self.keep_re = _alternation(keep_words)
         self.terms_re = _alternation(only_terms)
+        self.dn = dates_numbers if dates_numbers is not None and dates_numbers.active else None
+        if self.dn is not None:
+            self.dn.begin_doc()
+            self.dn.fallback = self._words
 
     # 1차 실행(수집)이 끝난 뒤 호출한다.
     def finalize(self):
         self.collecting = False
+        if self.dn is not None:
+            self.dn.end_collect()
         warnings, small = [], []
         for key, chars in self.seen.items():
             pool = sorted(chars)
-            if len(pool) < MIN_POOL:
+            if len(pool) < min(MIN_POOL, len(FALLBACK.get(key, ' ' * MIN_POOL))):
                 if key in FALLBACK:
                     pool = sorted(set(pool) | set(FALLBACK[key]))
                     if key == 'hangul':
@@ -188,14 +224,21 @@ class Scrambler:
             self.changed += sum(1 for c in w if char_key(c))
         return self.memo[w]
 
-    def _plain(self, t):
+    def _words(self, t):
         if self.terms_re is not None:
             return self.terms_re.sub(lambda m: self.word(m.group()), t)
+        return WORD_RE.sub(lambda m: self.word(m.group()), t)
+
+    def _core(self, t):
+        if self.dn is None:
+            return self._words(t)
+        return self.dn.apply(t, self._words, self.collecting)
+
+    def _plain(self, t):
         if self.keep_re is None:
-            return WORD_RE.sub(lambda m: self.word(m.group()), t)
+            return self._core(t)
         parts = self.keep_re.split(t)
-        return ''.join(p if i % 2 else WORD_RE.sub(lambda m: self.word(m.group()), p)
-                       for i, p in enumerate(parts))
+        return ''.join(p if i % 2 else self._core(p) for i, p in enumerate(parts))
 
     def text(self, t):
         """엔티티를 보존하며 글자를 치환한다."""
@@ -220,6 +263,255 @@ class Scrambler:
         if new == c:
             return m.group(0)
         return f'&#x{ord(new):X};' if body[1] in 'xX' else f'&#{ord(new)};'
+
+
+# ---------------------------------------------------------------- 날짜·숫자 견본 변환
+
+EN_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August',
+             'September', 'October', 'November', 'December']
+EN_MON_RE = (r'(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|'
+             r'Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)')
+KO_WEEKDAYS = '월화수목금토일'
+EN_WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+D = '[0-9]'
+SPAN_RE = re.compile(rf'''
+ (?P<ymd>(?<![0-9])(?P<y1>{D}{{4}})(?P<s1>[-./])(?P<m1>{D}{{1,2}})(?P=s1)(?P<d1>{D}{{1,2}})(?![0-9]))
+|(?P<kymd>(?<![0-9])(?P<y2>{D}{{4}})(?P<a2>\s*년\s*)(?P<m2>{D}{{1,2}})(?P<b2>\s*월\s*)(?P<d2>{D}{{1,2}})(?P<c2>\s*일))
+|(?P<kym>(?<![0-9])(?P<y3>{D}{{4}})(?P<a3>\s*년\s*)(?P<m3>{D}{{1,2}})(?P<b3>\s*월))
+|(?P<kmd>(?<![0-9])(?P<m4>{D}{{1,2}})(?P<b4>\s*월\s*)(?P<d4>{D}{{1,2}})(?P<c4>\s*일))
+|(?P<en1>(?P<mon5>(?i:{EN_MON_RE}))(?P<p5>\.?\s+)(?P<d5>{D}{{1,2}})(?P<c5>,?\s+)(?P<y5>{D}{{4}})(?![0-9]))
+|(?P<en2>(?<![0-9])(?P<d6>{D}{{1,2}})(?P<p6>\s+)(?P<mon6>(?i:{EN_MON_RE}))(?P<c6>\.?,?\s+)(?P<y6>{D}{{4}})(?![0-9]))
+|(?P<time>(?<![0-9:])(?:[01]?{D}|2[0-3]):[0-5]{D}(?::[0-5]{D})?(?![0-9:]))
+|(?P<year>(?<![0-9.,])(?P<yv>(?:19|20){D}{{2}})(?:(?P<yn>\s*년)|(?=[^\w]|$)))
+|(?P<md>(?<![0-9.,/-])(?P<m7>{D}{{1,2}})(?P<s7>[/.-])(?P<d7>{D}{{1,2}})(?![0-9]|[/.-][0-9]))
+|(?P<num>(?<![0-9.,])(?:{D}{{1,3}}(?:,{D}{{3}})+|{D}+)(?:\.{D}+)?)
+''', re.X)
+NUM_ONLY_RE = re.compile(r'(?<![0-9.,])(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]+)?')
+WEEKDAY_RE = re.compile(r'(\s*\(\s*)([월화수목금토일])(요일)?(\s*\))|(\s*)([월화수목금토일])(요일)'
+                        r'|(\s*\(\s*)(Mon|Tue|Wed|Thu|Fri|Sat|Sun)([a-z]*\.?)(\s*\))')
+
+
+def _is_ascii_word(c):
+    return c.isascii() and (c.isalpha() or c == '_')
+
+
+class DateNumberTransformer:
+    """날짜를 같은 날수만큼 옮기고 숫자를 일관되게 바꾼다(견본용 변환).
+
+    매개변수는 문서 묶음 전체에서 한 번 정한다. 같은 --key 를 주면 실행할 때마다,
+    문서마다 같은 이동 날수와 같은 숫자 대응을 쓴다. 키가 없으면 시드로 정한다.
+    """
+
+    def __init__(self, seed, key=None, shift_dates=False, shift_range=(-365, 365), keep_weekday=False,
+                 md_dates=False, numbers='random', today=None):
+        self.key = key
+        self.seed = seed
+        self.shift_on = shift_dates
+        self.md_dates = md_dates
+        self.numbers = numbers
+        self.today = today or datetime.date.today()
+        rng = self._rng('date-shift')
+        lo, hi = shift_range
+        choices = [d for d in range(lo, hi + 1) if abs(d) >= 7 and (not keep_weekday or d % 7 == 0)]
+        if not choices:
+            raise SystemExit('--date-shift-range 범위에 쓸 수 있는 날수가 없다(7일 미만은 제외, 요일 유지 시 7의 배수만).')
+        self.shift = rng.choice(choices)
+        r = self._rng('number-scale')
+        self.factor = r.choice([r.uniform(0.6, 0.85), r.uniform(1.15, 1.6)])
+        self.begin_doc()
+
+    def _rng(self, label):
+        if self.key is not None:
+            digest = hmac.new(self.key.encode('utf-8'), label.encode('utf-8'), hashlib.sha256).digest()
+            return random.Random(int.from_bytes(digest, 'big'))
+        return random.Random(f'{self.seed}:{label}')
+
+    # ---- 문서 단위 상태
+    def begin_doc(self):
+        self.full_dates = []
+        self.dates = 0
+        self.numbers_changed = 0
+
+    def end_collect(self):
+        years = [d.year for d in self.full_dates]
+        self.ref_year = max(set(years), key=years.count) if years else self.today.year
+        self.months = {m for d in self.full_dates for m in ((d.month - 2) % 12 + 1, d.month, d.month % 12 + 1)}
+        ref = max(set(self.full_dates), key=self.full_dates.count) if self.full_dates else \
+            datetime.date(self.ref_year, 7, 1)
+        self.year_delta = (ref + datetime.timedelta(days=self.shift)).year - ref.year
+
+    @property
+    def active(self):
+        return self.shift_on or self.numbers != 'random'
+
+    # ---- 변환
+    def apply(self, t, fallback, collecting):
+        if collecting:
+            for m in SPAN_RE.finditer(t):
+                kind = m.lastgroup
+                parsed = self._parse(m, kind)
+                if parsed and kind in ('ymd', 'kymd', 'kym', 'en1', 'en2'):
+                    self.full_dates.append(parsed)
+            return fallback(t)
+
+        out, pos = [], 0
+        while True:
+            m = SPAN_RE.search(t, pos)
+            if not m:
+                break
+            out.append(fallback(t[pos:m.start()]))
+            rep, end = self._span(t, m)
+            out.append(rep)
+            pos = end
+        out.append(fallback(t[pos:]))
+        return ''.join(out)
+
+    def _span(self, t, m):
+        kind = m.lastgroup
+        s = m.group()
+        prev = t[m.start() - 1] if m.start() else ''
+        nxt = t[m.end()] if m.end() < len(t) else ''
+        prev2 = t[m.start() - 2] if m.start() >= 2 else ''
+        # 영문이 붙은 번호(V12, R-41, 2nd)는 식별 번호로 보고 일반 치환에 맡긴다.
+        if _is_ascii_word(prev) or _is_ascii_word(nxt) or (prev == '-' and _is_ascii_word(prev2)):
+            return self.fallback(s), m.end()
+
+        if kind == 'time':
+            return (s if self.active else self.fallback(s)), m.end()
+        if kind in ('ymd', 'kymd', 'kym', 'kmd', 'en1', 'en2'):
+            if not self.shift_on:
+                return self._numbers_in(s), m.end()
+            return self._date(t, m, kind)
+        if kind == 'year':
+            if self.shift_on:
+                self.dates += 1
+                return str(int(m.group('yv')) + self.year_delta) + (m.group('yn') or ''), m.end()
+            return self._numbers_in(m.group('yv')) + (m.group('yn') or ''), m.end()
+        if kind == 'md':
+            mo, da = int(m.group('m7')), int(m.group('d7'))
+            if self.shift_on and self.md_dates and 1 <= mo <= 12 and 1 <= da <= 31 and mo in self.months:
+                return self._date(t, m, kind)
+            if m.group('s7') == '.':      # 날짜가 아니면 소수(88.5% 등)로 본다.
+                return self._number(s, t, m.end()), m.end()
+            first_end = m.start('s7')     # 42/49, 10-29: 앞 숫자만 처리하고 뒤 숫자는 다음 차례에
+            return self._number(m.group('m7'), t, first_end), first_end
+        return self._number(s, t, m.end()), m.end()
+
+    # 일반 치환(무작위 글자)으로 넘기는 함수. Scrambler 가 설정한다.
+    fallback = staticmethod(lambda s: s)
+
+    def _numbers_in(self, s):
+        if self.numbers == 'random':
+            return self.fallback(s)
+        return NUM_ONLY_RE.sub(lambda m: self._number(m.group(), s, m.end()), s)
+
+    def _number(self, s, t, end):
+        if self.numbers == 'random':
+            return self.fallback(s)
+        if t[end:end + 1] == '%' or t[end:end + 2] == ' %':
+            return s          # 퍼센트는 그래프 너비 등과 맞물리므로 그대로 둔다.
+        intpart, _, dec = s.partition('.')
+        commas = ',' in intpart
+        digits = intpart.replace(',', '')
+        self.numbers_changed += 1
+        if self.numbers == 'scale':
+            v = float(digits + ('.' + dec if dec else '')) * self.factor
+            nd = len(dec)
+            if v and round(v, nd) == 0:
+                v = 10 ** -nd
+            new = f'{v:,.{nd}f}' if commas else f'{v:.{nd}f}'
+            if digits.startswith('0') and len(digits) > 1 and not commas:
+                ip, _, dp = new.partition('.')
+                new = ip.zfill(len(digits)) + ('.' + dp if dp else '')
+            return new
+        # consistent: 같은 숫자는 늘 같은 가짜 숫자. 자릿수와 구분 기호를 유지한다.
+        rng = self._rng('number:' + digits + '.' + dec)
+        if set(digits) == {'0'}:
+            nd_int = digits
+        else:
+            first = digits[0] if digits[0] == '0' else str(rng.randint(1, 9))
+            nd_int = first + ''.join(str(rng.randint(0, 9)) for _ in digits[1:])
+        if commas:
+            nd_int = f'{int(nd_int):,}'.rjust(len(intpart), '0') if nd_int[0] != '0' else intpart
+        new_dec = ''.join(str(rng.randint(0, 9)) for _ in dec)
+        return nd_int + ('.' + new_dec if dec else '')
+
+    def _parse(self, m, kind):
+        g = m.group
+        try:
+            if kind == 'ymd':
+                return datetime.date(int(g('y1')), int(g('m1')), int(g('d1')))
+            if kind == 'kymd':
+                return datetime.date(int(g('y2')), int(g('m2')), int(g('d2')))
+            if kind == 'kym':
+                return datetime.date(int(g('y3')), int(g('m3')), 15)
+            if kind == 'kmd':
+                return datetime.date(self.ref_year, int(g('m4')), int(g('d4')))
+            if kind == 'en1':
+                return datetime.date(int(g('y5')), _en_month(g('mon5')), int(g('d5')))
+            if kind == 'en2':
+                return datetime.date(int(g('y6')), _en_month(g('mon6')), int(g('d6')))
+            if kind == 'md':
+                return datetime.date(self.ref_year, int(g('m7')), int(g('d7')))
+        except (ValueError, AttributeError):
+            return None
+        return None
+
+    def _date(self, t, m, kind):
+        d = self._parse(m, kind)
+        if d is None:
+            return self._numbers_in(m.group()), m.end()
+        nd = d + datetime.timedelta(days=self.shift)
+        g = m.group
+        mo_s, da_s = {'ymd': ('m1', 'd1'), 'kymd': ('m2', 'd2'), 'kym': ('m3', 'm3'), 'kmd': ('m4', 'd4'),
+                      'en1': ('d5', 'd5'), 'en2': ('d6', 'd6'), 'md': ('m7', 'd7')}[kind]
+        mo_o, da_o = g(mo_s), g(da_s)
+        # 0 채우기: 원래 어느 한쪽이 0으로 시작하면 채운다. ISO 형식(2026-12-10)은 두 자리끼리면 채운다.
+        padded = mo_o.startswith('0') or da_o.startswith('0') or (kind == 'ymd' and len(mo_o) == len(da_o) == 2)
+        pad = lambda n, orig: str(n).zfill(2) if padded else str(n)
+        if kind == 'ymd':
+            rep = f"{nd.year}{g('s1')}{pad(nd.month, g('m1'))}{g('s1')}{pad(nd.day, g('d1'))}"
+        elif kind == 'kymd':
+            rep = f"{nd.year}{g('a2')}{pad(nd.month, g('m2'))}{g('b2')}{pad(nd.day, g('d2'))}{g('c2')}"
+        elif kind == 'kym':
+            rep = f"{nd.year}{g('a3')}{pad(nd.month, g('m3'))}{g('b3')}"
+        elif kind == 'kmd':
+            rep = f"{pad(nd.month, g('m4'))}{g('b4')}{pad(nd.day, g('d4'))}{g('c4')}"
+        elif kind == 'en1':
+            rep = f"{_en_name(nd.month, g('mon5'))}{g('p5')}{pad(nd.day, g('d5'))}{g('c5')}{nd.year}"
+        elif kind == 'en2':
+            rep = f"{pad(nd.day, g('d6'))}{g('p6')}{_en_name(nd.month, g('mon6'))}{g('c6')}{nd.year}"
+        else:  # md
+            rep = f"{pad(nd.month, g('m7'))}{g('s7')}{pad(nd.day, g('d7'))}"
+        self.dates += 1
+        end = m.end()
+        # 날짜 바로 뒤의 요일 표기가 원래 날짜의 요일과 맞으면 새 요일로 고친다.
+        w = WEEKDAY_RE.match(t, end)
+        if w and kind != 'kym':
+            if w.group(2) or w.group(6):
+                ko = w.group(2) or w.group(6)
+                if KO_WEEKDAYS.index(ko) == d.weekday():
+                    new = KO_WEEKDAYS[nd.weekday()]
+                    rep += (w.group(1) + new + (w.group(3) or '') + w.group(4)) if w.group(2) \
+                        else (w.group(5) + new + w.group(7))
+                    end = w.end()
+            elif w.group(9) and EN_WEEKDAYS.index(w.group(9)) == d.weekday():
+                rep += w.group(8) + EN_WEEKDAYS[nd.weekday()] + w.group(10) + w.group(11)
+                end = w.end()
+        return rep, end
+
+
+def _en_month(token):
+    t = token.lower()[:3]
+    return [m.lower()[:3] for m in EN_MONTHS].index(t) + 1
+
+
+def _en_name(month, orig):
+    full = EN_MONTHS[month - 1]
+    name = full if len(orig) > 3 and orig.lower() != 'sept' else full[:3]
+    if orig.isupper():
+        return name.upper()
+    return name
 
 
 def _alternation(words):
@@ -550,18 +842,23 @@ def visible_count(s, term):
     return DATA_URI_RE.sub('', s).count(term)
 
 
-def process(src, dst, args, seed):
+def process(src, dst, args, seed, dn=None):
     html, enc = read_html(src, args.encoding)
     stats = Stats()
     if args.images == 'placeholder':
         html = replace_images(html, stats)
 
     sc = Scrambler(args.mode, random.Random(seed), args.keep_classes, args.consistent,
-                   args.keep_words, args.only_terms)
+                   args.keep_words, args.only_terms, dn)
     transform(html, sc, args, Stats())          # 1차: 치환할 글자 수집
     warnings = sc.finalize()
     result = transform(html, sc, args, stats)   # 2차: 치환
 
+    if sc.dn is not None:
+        warnings.append(f'견본 변환: 날짜 {sc.dn.dates}개를 같은 날수만큼 옮기고 숫자 {sc.dn.numbers_changed}개를 바꿨다. '
+                        '날짜 간격과 같은 숫자끼리의 관계가 남으므로 강한 비식별화가 아니다.')
+        if args.numbers == 'scale':
+            warnings.append('--numbers scale: 원래 숫자 하나를 아는 사람은 배율을 계산해 나머지 숫자를 되살릴 수 있다.')
     if args.images == 'keep':
         n_img = len(re.findall(r'data:image/(?!svg)', html, re.I))
         if n_img:
@@ -621,6 +918,22 @@ def main(argv=None):
     ap.add_argument('--attrs', default=DEFAULT_ATTRS, help='치환할 속성 이름 목록')
     ap.add_argument('--comments', choices=('scramble', 'remove', 'keep'), default='scramble',
                     help='HTML 주석 처리(기본: scramble)')
+    g = ap.add_argument_group('견본 변환(날짜·숫자)',
+                              '진짜 같은 견본 문서를 만들 때 쓴다. 날짜 간격과 숫자 관계가 남으므로 강한 비식별화가 아니다.')
+    g.add_argument('--sample', action='store_true',
+                   help='--shift-dates --keep-weekday --numbers consistent 를 한 번에 켬')
+    g.add_argument('--shift-dates', action='store_true',
+                   help='날짜를 모두 같은 날수만큼 옮김(YYYY-MM-DD, YYYY년 M월 D일, M월 D일, Dec 10, 2026 등)')
+    g.add_argument('--date-shift-range', default='-365:365', metavar='LO:HI',
+                   help='이동 날수를 고를 범위(기본: -365:365, 7일 미만은 제외)')
+    g.add_argument('--keep-weekday', action='store_true',
+                   help='7의 배수만큼 옮겨 요일을 유지(문장의 "수요일"과 맞음, 대신 요일 패턴이 남음)')
+    g.add_argument('--md-dates', action='store_true',
+                   help='12/10, 10-29 같은 짧은 날짜도 옮김. 문서의 다른 날짜와 가까운 달일 때만 날짜로 봄(분수와 구분)')
+    g.add_argument('--numbers', choices=('random', 'consistent', 'scale'), default='random',
+                   help='random: 숫자를 무작위로(기본), consistent: 같은 숫자는 같은 가짜 숫자로(자릿수 유지), '
+                        'scale: 모든 숫자에 같은 배율을 곱해 비율 유지(위험: 숫자 하나로 배율이 드러남)')
+    g.add_argument('--key', help='비밀 키. 같은 키면 실행과 문서가 달라도 같은 이동 날수·숫자 대응을 씀')
     ap.add_argument('--images', choices=('keep', 'placeholder'), default='keep',
                     help='placeholder: base64 내장 이미지를 같은 크기의 회색 그림으로 교체')
     ap.add_argument('--check', action='append', default=[], metavar='TERMS',
@@ -643,6 +956,16 @@ def main(argv=None):
     if not files:
         raise SystemExit('처리할 HTML 파일이 없다.')
     base_seed = args.seed if args.seed is not None else int.from_bytes(os.urandom(4), 'big')
+    if args.sample:
+        args.shift_dates = args.keep_weekday = True
+        if args.numbers == 'random':
+            args.numbers = 'consistent'
+    try:
+        lo, hi = (int(x) for x in args.date_shift_range.split(':'))
+    except ValueError:
+        ap.error('--date-shift-range 는 LO:HI 형식의 정수여야 한다. 예: -365:365')
+    dn = DateNumberTransformer(base_seed, args.key, args.shift_dates, (min(lo, hi), max(lo, hi)),
+                               args.keep_weekday, args.md_dates, args.numbers)
 
     ok = True
     for i, src in enumerate(files, 1):
@@ -651,7 +974,7 @@ def main(argv=None):
             print(f'\n[{src.name}] 건너뜀: 결과 경로가 원본과 같다.')
             ok = False
             continue
-        ok &= process(src, dst, args, base_seed + i - 1)
+        ok &= process(src, dst, args, base_seed + i - 1, dn)
     return 0 if ok else 1
 
 
