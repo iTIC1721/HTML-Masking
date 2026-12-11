@@ -7,36 +7,46 @@
 <style>
   body { margin: 0; background: #f3f5f8; font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; color: #1f2933; }
   .page { width: 860px; margin: 24px auto; }
-  header { background: #1f3a5f; color: #fff; padding: 20px 28px; border-radius: 10px 10px 0 0; }
+  header { background: #1f3a5f; color: #fff; padding: 18px 28px; border-radius: 10px 10px 0 0; display: flex; align-items: center; justify-content: space-between; }
   header h1 { margin: 0 0 6px; font-size: 22px; }
   header p { margin: 0; font-size: 13px; opacity: .85; }
-  main { background: #fff; padding: 24px 28px; border-radius: 0 0 10px 10px; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
-  .kpis { display: flex; gap: 12px; margin-bottom: 20px; }
-  .kpi { flex: 1; border: 1px solid #e1e6ec; border-radius: 8px; padding: 12px 14px; }
+  .status { flex: none; padding: 5px 14px; border-radius: 14px; font-size: 13px; font-weight: 700; background: #f6c343; color: #4a3500; }
+  .status::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #9a5b00; margin-right: 6px; }
+  main { background: #fff; padding: 20px 28px 22px; border-radius: 0 0 10px 10px; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+  .summary { margin: 0 0 16px; padding: 10px 14px; background: #f7f9fb; border-radius: 8px; font-size: 13px; line-height: 1.6; color: #3e4c59; }
+  .kpis { display: flex; gap: 12px; margin-bottom: 16px; }
+  .kpi { flex: 1; border: 1px solid #e1e6ec; border-radius: 8px; padding: 10px 14px; }
   .kpi .lab { font-size: 12px; color: #61707f; }
-  .kpi .val { font-size: 24px; font-weight: 700; margin-top: 4px; }
+  .kpi .val { font-size: 22px; font-weight: 700; margin-top: 2px; }
   .kpi .val small { font-size: 13px; color: #61707f; font-weight: 400; }
-  h2 { font-size: 16px; margin: 20px 0 10px; border-left: 4px solid #2f80ed; padding-left: 8px; }
-  .bar { display: flex; align-items: center; gap: 10px; margin: 6px 0; font-size: 13px; }
+  h2 { font-size: 15px; margin: 16px 0 8px; border-left: 4px solid #2f80ed; padding-left: 8px; }
+  .bar { display: flex; align-items: center; gap: 10px; margin: 5px 0; font-size: 13px; }
   .bar .name { width: 120px; color: #3e4c59; }
-  .bar .track { flex: 1; background: #eef1f5; border-radius: 4px; height: 14px; }
-  .bar .fill { background: #2f80ed; height: 14px; border-radius: 4px; }
+  .bar .track { flex: 1; background: #eef1f5; border-radius: 4px; height: 12px; }
+  .bar .fill { background: #2f80ed; height: 12px; border-radius: 4px; }
   .bar .num { width: 48px; text-align: right; }
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th, td { border-bottom: 1px solid #e1e6ec; padding: 7px 8px; text-align: left; }
+  th, td { border-bottom: 1px solid #e1e6ec; padding: 6px 8px; text-align: left; }
   th { background: #f7f9fb; color: #3e4c59; }
   .tag { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; background: #e3f2e8; color: #1e7a3d; }
   .tag.warn { background: #fdf1dd; color: #9a5b00; }
-  p.note { font-size: 13px; line-height: 1.7; color: #3e4c59; }
+  .tag.high { background: #fde2e1; color: #b42318; }
+  .cols { display: flex; gap: 24px; }
+  .cols > div { flex: 1; }
+  ul { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.7; color: #3e4c59; }
 </style>
 </head>
 <body>
 <div class="page">
   <header>
-    <h1>신규 서비스 출시 준비 주간 보고</h1>
-    <p>작성 홍길동(gildong.hong@example.com) · 주식회사 샘플랩 플랫폼팀 · 2026-03-12</p>
+    <div>
+      <h1>신규 서비스 출시 준비 주간 보고</h1>
+      <p>작성 홍길동(gildong.hong@example.com) · 주식회사 샘플랩 플랫폼팀 · 2026-03-12</p>
+    </div>
+    <span class="status">주의</span>
   </header>
   <main>
+    <p class="summary">요약: 결제 연동과 회원 가입 화면은 계획대로 진행 중이지만, 알림 서버 부하 시험이 한 주 늦어졌습니다. 3월 20일까지 시험을 통과하면 출시일은 그대로 유지됩니다.</p>
     <div class="kpis">
       <div class="kpi"><div class="lab">완료한 작업</div><div class="val">42 <small>/ 49건</small></div></div>
       <div class="kpi"><div class="lab">출시 예정일</div><div class="val">3월 27일</div></div>
@@ -56,9 +66,22 @@
       <tr><td>3월 13일</td><td>알림 서버 부하 시험을 준비하고 있습니다.</td><td>김철수</td><td><span class="tag warn">진행 중</span></td></tr>
     </table>
 
-    <h2>다음 주 계획</h2>
-    <p class="note">알림 서버의 부하 시험을 마친 뒤, 고객센터(010-1234-5678)와 함께 출시 전 점검 회의를 엽니다.
-    결제 연동은 남은 오류 3건을 고친 다음 최종 승인을 받을 예정입니다. 문의는 김철수(chulsoo.kim@example.com)에게 보내 주십시오.</p>
+    <div class="cols">
+      <div>
+        <h2>위험 요소와 막힌 일</h2>
+        <ul>
+          <li><span class="tag high">높음</span> 부하 시험 환경은 3월 16일 이후에 쓸 수 있습니다.</li>
+          <li><span class="tag warn">보통</span> 최종 승인 전에 결제 오류 3건을 고쳐야 합니다.</li>
+        </ul>
+      </div>
+      <div>
+        <h2>다음 단계</h2>
+        <ul>
+          <li>고객센터(010-1234-5678)와 출시 전 점검 회의를 엽니다.</li>
+          <li>문의는 김철수(chulsoo.kim@example.com)에게 보내 주십시오.</li>
+        </ul>
+      </div>
+    </div>
   </main>
 </div>
 </body>

@@ -7,36 +7,46 @@
 <style>
   body { margin: 0; background: #f3f5f8; font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; color: #1f2933; }
   .page { width: 860px; margin: 24px auto; }
-  header { background: #1f3a5f; color: #fff; padding: 20px 28px; border-radius: 10px 10px 0 0; }
+  header { background: #1f3a5f; color: #fff; padding: 18px 28px; border-radius: 10px 10px 0 0; display: flex; align-items: center; justify-content: space-between; }
   header h1 { margin: 0 0 6px; font-size: 22px; }
   header p { margin: 0; font-size: 13px; opacity: .85; }
-  main { background: #fff; padding: 24px 28px; border-radius: 0 0 10px 10px; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
-  .kpis { display: flex; gap: 12px; margin-bottom: 20px; }
-  .kpi { flex: 1; border: 1px solid #e1e6ec; border-radius: 8px; padding: 12px 14px; }
+  .status { flex: none; padding: 5px 14px; border-radius: 14px; font-size: 13px; font-weight: 700; background: #f6c343; color: #4a3500; }
+  .status::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #9a5b00; margin-right: 6px; }
+  main { background: #fff; padding: 20px 28px 22px; border-radius: 0 0 10px 10px; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+  .summary { margin: 0 0 16px; padding: 10px 14px; background: #f7f9fb; border-radius: 8px; font-size: 13px; line-height: 1.6; color: #3e4c59; }
+  .kpis { display: flex; gap: 12px; margin-bottom: 16px; }
+  .kpi { flex: 1; border: 1px solid #e1e6ec; border-radius: 8px; padding: 10px 14px; }
   .kpi .lab { font-size: 12px; color: #61707f; }
-  .kpi .val { font-size: 24px; font-weight: 700; margin-top: 4px; }
+  .kpi .val { font-size: 22px; font-weight: 700; margin-top: 2px; }
   .kpi .val small { font-size: 13px; color: #61707f; font-weight: 400; }
-  h2 { font-size: 16px; margin: 20px 0 10px; border-left: 4px solid #2f80ed; padding-left: 8px; }
-  .bar { display: flex; align-items: center; gap: 10px; margin: 6px 0; font-size: 13px; }
+  h2 { font-size: 15px; margin: 16px 0 8px; border-left: 4px solid #2f80ed; padding-left: 8px; }
+  .bar { display: flex; align-items: center; gap: 10px; margin: 5px 0; font-size: 13px; }
   .bar .name { width: 140px; color: #3e4c59; }
-  .bar .track { flex: 1; background: #eef1f5; border-radius: 4px; height: 14px; }
-  .bar .fill { background: #2f80ed; height: 14px; border-radius: 4px; }
+  .bar .track { flex: 1; background: #eef1f5; border-radius: 4px; height: 12px; }
+  .bar .fill { background: #2f80ed; height: 12px; border-radius: 4px; }
   .bar .num { width: 48px; text-align: right; }
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th, td { border-bottom: 1px solid #e1e6ec; padding: 7px 8px; text-align: left; }
+  th, td { border-bottom: 1px solid #e1e6ec; padding: 6px 8px; text-align: left; }
   th { background: #f7f9fb; color: #3e4c59; }
   .tag { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; background: #e3f2e8; color: #1e7a3d; }
   .tag.warn { background: #fdf1dd; color: #9a5b00; }
-  p.note { font-size: 13px; line-height: 1.7; color: #3e4c59; }
+  .tag.high { background: #fde2e1; color: #b42318; }
+  .cols { display: flex; gap: 24px; }
+  .cols > div { flex: 1; }
+  ul { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.7; color: #3e4c59; }
 </style>
 </head>
 <body>
 <div class="page">
   <header>
-    <h1>Weekly Launch Readiness Report</h1>
-    <p>By Jane Doe (jane.doe@example.com) · Platform Team, Example Labs Inc. · March 12, 2026</p>
+    <div>
+      <h1>Weekly Launch Readiness Report</h1>
+      <p>By Jane Doe (jane.doe@example.com) · Platform Team, Example Labs Inc. · March 12, 2026</p>
+    </div>
+    <span class="status">At risk</span>
   </header>
   <main>
+    <p class="summary">Summary: We're on track for the payment and sign-up work, but the notification server's load test slipped a week. The launch date holds if it passes by Mar 20, 2026.</p>
     <div class="kpis">
       <div class="kpi"><div class="lab">Tasks done</div><div class="val">42 <small>/ 49</small></div></div>
       <div class="kpi"><div class="lab">Launch date</div><div class="val">Mar 27, 2026</div></div>
@@ -56,9 +66,22 @@
       <tr><td>Mar 13, 2026</td><td>Load testing for the notification server isn't ready yet.</td><td>John Smith</td><td><span class="tag warn">In progress</span></td></tr>
     </table>
 
-    <h2>Next week</h2>
-    <p class="note">After the notification server's load test, we'll hold a pre-launch review with customer support ((555) 010-0123).
-    Payment integration needs final approval once the 3 remaining bugs are fixed. Please send questions to John Smith (john.smith@example.com).</p>
+    <div class="cols">
+      <div>
+        <h2>Risks &amp; blockers</h2>
+        <ul>
+          <li><span class="tag high">High</span> Test servers aren't ready until Mar 16, 2026.</li>
+          <li><span class="tag warn">Medium</span> 3 payment bugs still need a fix before final approval.</li>
+        </ul>
+      </div>
+      <div>
+        <h2>Next steps</h2>
+        <ul>
+          <li>Hold a pre-launch review with support ((555) 010-0123).</li>
+          <li>Send questions to John Smith (john.smith@example.com).</li>
+        </ul>
+      </div>
+    </div>
   </main>
 </div>
 </body>

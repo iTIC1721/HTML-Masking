@@ -7,58 +7,81 @@
 <style>
   body { margin: 0; background: #f3f5f8; font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; color: #1f2933; }
   .page { width: 860px; margin: 24px auto; }
-  header { background: #1f3a5f; color: #fff; padding: 20px 28px; border-radius: 10px 10px 0 0; }
+  header { background: #1f3a5f; color: #fff; padding: 18px 28px; border-radius: 10px 10px 0 0; display: flex; align-items: center; justify-content: space-between; }
   header h1 { margin: 0 0 6px; font-size: 22px; }
   header p { margin: 0; font-size: 13px; opacity: .85; }
-  main { background: #fff; padding: 24px 28px; border-radius: 0 0 10px 10px; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
-  .kpis { display: flex; gap: 12px; margin-bottom: 20px; }
-  .kpi { flex: 1; border: 1px solid #e1e6ec; border-radius: 8px; padding: 12px 14px; }
+  .status { flex: none; padding: 5px 14px; border-radius: 14px; font-size: 13px; font-weight: 700; background: #f6c343; color: #4a3500; }
+  .status::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #9a5b00; margin-right: 6px; }
+  main { background: #fff; padding: 20px 28px 22px; border-radius: 0 0 10px 10px; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+  .summary { margin: 0 0 16px; padding: 10px 14px; background: #f7f9fb; border-radius: 8px; font-size: 13px; line-height: 1.6; color: #3e4c59; }
+  .kpis { display: flex; gap: 12px; margin-bottom: 16px; }
+  .kpi { flex: 1; border: 1px solid #e1e6ec; border-radius: 8px; padding: 10px 14px; }
   .kpi .lab { font-size: 12px; color: #61707f; }
-  .kpi .val { font-size: 24px; font-weight: 700; margin-top: 4px; }
+  .kpi .val { font-size: 22px; font-weight: 700; margin-top: 2px; }
   .kpi .val small { font-size: 13px; color: #61707f; font-weight: 400; }
-  h2 { font-size: 16px; margin: 20px 0 10px; border-left: 4px solid #2f80ed; padding-left: 8px; }
-  .bar { display: flex; align-items: center; gap: 10px; margin: 6px 0; font-size: 13px; }
+  h2 { font-size: 15px; margin: 16px 0 8px; border-left: 4px solid #2f80ed; padding-left: 8px; }
+  .bar { display: flex; align-items: center; gap: 10px; margin: 5px 0; font-size: 13px; }
   .bar .name { width: 140px; color: #3e4c59; }
-  .bar .track { flex: 1; background: #eef1f5; border-radius: 4px; height: 14px; }
-  .bar .fill { background: #2f80ed; height: 14px; border-radius: 4px; }
+  .bar .track { flex: 1; background: #eef1f5; border-radius: 4px; height: 12px; }
+  .bar .fill { background: #2f80ed; height: 12px; border-radius: 4px; }
   .bar .num { width: 48px; text-align: right; }
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th, td { border-bottom: 1px solid #e1e6ec; padding: 7px 8px; text-align: left; }
+  th, td { border-bottom: 1px solid #e1e6ec; padding: 6px 8px; text-align: left; }
   th { background: #f7f9fb; color: #3e4c59; }
   .tag { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; background: #e3f2e8; color: #1e7a3d; }
   .tag.warn { background: #fdf1dd; color: #9a5b00; }
-  p.note { font-size: 13px; line-height: 1.7; color: #3e4c59; }
+  .tag.high { background: #fde2e1; color: #b42318; }
+  .cols { display: flex; gap: 24px; }
+  .cols > div { flex: 1; }
+  ul { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.7; color: #3e4c59; }
 </style>
 </head>
 <body>
 <div class="page">
   <header>
-    <h1>Maxime Quidem Obcaecati Soluta</h1>
-    <p>Ex Nisi Sed (elit.aut@tempore.cum) · Voluptas Duis, Eiusmod Enim Sit. · April 13, 2008</p>
+    <div>
+      <h1>Maxime Quidem Obcaecati Soluta</h1>
+      <p>Ex Nisi Sed (elit.aut@tempore.cum) · Voluptas Duis, Eiusmod Enim Sit. · April 13, 2008</p>
+    </div>
+    <span class="status">Do aute</span>
   </header>
   <main>
+    <p class="summary">Placeat: Ea're id omnis qui quo laborum hic sunt-id amet, hic sed voluptatibus soluta's sint quos tenetur e sint. Eos maxime esse nihil ex do labore ut May 10, 2030.</p>
     <div class="kpis">
-      <div class="kpi"><div class="lab">Ipsum aute</div><div class="val">49 <small>/ 17</small></div></div>
-      <div class="kpi"><div class="lab">Cillum quas</div><div class="val">Nov 16, 2013</div></div>
-      <div class="kpi"><div class="lab">Aliqua sunt</div><div class="val">$80,274</div></div>
+      <div class="kpi"><div class="lab">Harum quis</div><div class="val">56 <small>/ 20</small></div></div>
+      <div class="kpi"><div class="lab">Facere amet</div><div class="val">May 16, 1983</div></div>
+      <div class="kpi"><div class="lab">Mollit odio</div><div class="val">$76,293</div></div>
     </div>
 
-    <h2>Mollitia</h2>
-    <div class="bar"><span class="name">Tenetur consectetur</span><span class="track"><span class="fill" style="display:block;width:92%"></span></span><span class="num">55%</span></div>
-    <div class="bar"><span class="name">Esse-at veniam</span><span class="track"><span class="fill" style="display:block;width:75%"></span></span><span class="num">11%</span></div>
-    <div class="bar"><span class="name">Exercitation fugiat</span><span class="track"><span class="fill" style="display:block;width:48%"></span></span><span class="num">24%</span></div>
+    <h2>Sapiente</h2>
+    <div class="bar"><span class="name">Ducimus praesentium</span><span class="track"><span class="fill" style="display:block;width:92%"></span></span><span class="num">24%</span></div>
+    <div class="bar"><span class="name">Anim-do fugiat</span><span class="track"><span class="fill" style="display:block;width:75%"></span></span><span class="num">22%</span></div>
+    <div class="bar"><span class="name">Exercitation cumque</span><span class="track"><span class="fill" style="display:block;width:48%"></span></span><span class="num">20%</span></div>
 
-    <h2>Odio enim</h2>
+    <h2>Elit quas</h2>
     <table>
-      <tr><th>Amet</th><th>Amet</th><th>Velit</th><th>Aliqua</th></tr>
-      <tr><td>Jan 8, 2004</td><td>Ut've possimus hic dignissimos earum sint eos ullamco deleniti.</td><td>Anim Lorem</td><td><span class="tag">Quos</span></td></tr>
-      <tr><td>Feb 14, 1995</td><td>Sed amet-do mollit's reprehenderit dolore at deserunt.</td><td>Quas Quo</td><td><span class="tag">Aute</span></td></tr>
-      <tr><td>Apr 23, 2021</td><td>Odio laboris nam nam exercitation tempor exn't omnis est.</td><td>Amet Velit</td><td><span class="tag warn">Et mollitia</span></td></tr>
+      <tr><th>Fuga</th><th>Duis</th><th>Earum</th><th>Quidem</th></tr>
+      <tr><td>May 8, 2012</td><td>Ad've officiis non repellendus saepe odio sed tempore mollitia.</td><td>Aute Lorem</td><td><span class="tag">Sint</span></td></tr>
+      <tr><td>Nov 19, 1981</td><td>Qui duis-ut tempor's reprehenderit aliqua id deleniti.</td><td>Amet Aut</td><td><span class="tag">Anim</span></td></tr>
+      <tr><td>Jun 22, 1984</td><td>Enim ullamco qui aut exercitation tempor ean't animi aut.</td><td>Quas Minim</td><td><span class="tag warn">Id delectus</span></td></tr>
     </table>
 
-    <h2>Quis elit</h2>
-    <p class="note">Minim qui voluptatibus veniam's amet anim, ex'll odio e sed-labore aliqua esse pariatur facilis ((697) 297-9262).
-    Aliquip praesentium nulla autem deserunt aute non 8 cupidatat odio cum autem. Labore quos consequat ut Quis Ipsum (sint.nulla@tempore.est).</p>
+    <div class="cols">
+      <div>
+        <h2>Omnis &amp; proident</h2>
+        <ul>
+          <li><span class="tag high">Odio</span> Esse laborum quin't irure saepe Apr 14, 1999.</li>
+          <li><span class="tag warn">Quidem</span> 3 tempore fuga autem enim r sit labore magna pariatur.</li>
+        </ul>
+      </div>
+      <div>
+        <h2>Sint nulla</h2>
+        <ul>
+          <li>Odio u nam-facere itaque fuga dolores ((921) 237-8991).</li>
+          <li>Sint cupidatat ad Amet Dolor (sint.rerum@placeat.qui).</li>
+        </ul>
+      </div>
+    </div>
   </main>
 </div>
 </body>

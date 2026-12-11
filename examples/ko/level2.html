@@ -7,58 +7,81 @@
 <style>
   body { margin: 0; background: #f3f5f8; font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; color: #1f2933; }
   .page { width: 860px; margin: 24px auto; }
-  header { background: #1f3a5f; color: #fff; padding: 20px 28px; border-radius: 10px 10px 0 0; }
+  header { background: #1f3a5f; color: #fff; padding: 18px 28px; border-radius: 10px 10px 0 0; display: flex; align-items: center; justify-content: space-between; }
   header h1 { margin: 0 0 6px; font-size: 22px; }
   header p { margin: 0; font-size: 13px; opacity: .85; }
-  main { background: #fff; padding: 24px 28px; border-radius: 0 0 10px 10px; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
-  .kpis { display: flex; gap: 12px; margin-bottom: 20px; }
-  .kpi { flex: 1; border: 1px solid #e1e6ec; border-radius: 8px; padding: 12px 14px; }
+  .status { flex: none; padding: 5px 14px; border-radius: 14px; font-size: 13px; font-weight: 700; background: #f6c343; color: #4a3500; }
+  .status::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #9a5b00; margin-right: 6px; }
+  main { background: #fff; padding: 20px 28px 22px; border-radius: 0 0 10px 10px; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+  .summary { margin: 0 0 16px; padding: 10px 14px; background: #f7f9fb; border-radius: 8px; font-size: 13px; line-height: 1.6; color: #3e4c59; }
+  .kpis { display: flex; gap: 12px; margin-bottom: 16px; }
+  .kpi { flex: 1; border: 1px solid #e1e6ec; border-radius: 8px; padding: 10px 14px; }
   .kpi .lab { font-size: 12px; color: #61707f; }
-  .kpi .val { font-size: 24px; font-weight: 700; margin-top: 4px; }
+  .kpi .val { font-size: 22px; font-weight: 700; margin-top: 2px; }
   .kpi .val small { font-size: 13px; color: #61707f; font-weight: 400; }
-  h2 { font-size: 16px; margin: 20px 0 10px; border-left: 4px solid #2f80ed; padding-left: 8px; }
-  .bar { display: flex; align-items: center; gap: 10px; margin: 6px 0; font-size: 13px; }
+  h2 { font-size: 15px; margin: 16px 0 8px; border-left: 4px solid #2f80ed; padding-left: 8px; }
+  .bar { display: flex; align-items: center; gap: 10px; margin: 5px 0; font-size: 13px; }
   .bar .name { width: 120px; color: #3e4c59; }
-  .bar .track { flex: 1; background: #eef1f5; border-radius: 4px; height: 14px; }
-  .bar .fill { background: #2f80ed; height: 14px; border-radius: 4px; }
+  .bar .track { flex: 1; background: #eef1f5; border-radius: 4px; height: 12px; }
+  .bar .fill { background: #2f80ed; height: 12px; border-radius: 4px; }
   .bar .num { width: 48px; text-align: right; }
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th, td { border-bottom: 1px solid #e1e6ec; padding: 7px 8px; text-align: left; }
+  th, td { border-bottom: 1px solid #e1e6ec; padding: 6px 8px; text-align: left; }
   th { background: #f7f9fb; color: #3e4c59; }
   .tag { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; background: #e3f2e8; color: #1e7a3d; }
   .tag.warn { background: #fdf1dd; color: #9a5b00; }
-  p.note { font-size: 13px; line-height: 1.7; color: #3e4c59; }
+  .tag.high { background: #fde2e1; color: #b42318; }
+  .cols { display: flex; gap: 24px; }
+  .cols > div { flex: 1; }
+  ul { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.7; color: #3e4c59; }
 </style>
 </head>
 <body>
 <div class="page">
   <header>
-    <h1>기준 콘텐츠 효과 매출 순서 범위</h1>
-    <p>기간 이용자(ducimus.anim@laborum.quo) · 프로그램 결과물 프로세스 · 2009-11-18</p>
+    <div>
+      <h1>기준 콘텐츠 효과 매출 순서 범위</h1>
+      <p>기간 이용자(ducimus.anim@laborum.quo) · 프로그램 결과물 프로세스 · 2009-11-18</p>
+    </div>
+    <span class="status">설정</span>
   </header>
   <main>
+    <p class="summary">비용: 면은 계획의 모듈 계정 설정을 자동으로 해당 정의되며, 모든 해당 정보 단계로 면 꼭 간단했습니다. 4월 26명기준 더욱이 접근성은 요청별을 빠르게 순서입니다.</p>
     <div class="kpis">
-      <div class="kpi"><div class="lab">관리자 설정</div><div class="val">43 <small>/ 17층</small></div></div>
-      <div class="kpi"><div class="lab">요청 정확도</div><div class="val">5월 20일</div></div>
-      <div class="kpi"><div class="lab">연결 목록</div><div class="val">3,410 <small>등 곳</small></div></div>
+      <div class="kpi"><div class="lab">시스템 제품</div><div class="val">99 <small>/ 24주</small></div></div>
+      <div class="kpi"><div class="lab">버전 과정별</div><div class="val">7월 24일</div></div>
+      <div class="kpi"><div class="lab">항목 표시</div><div class="val">9,315 <small>안 표</small></div></div>
     </div>
 
-    <h2>출력 장치</h2>
-    <div class="bar"><span class="name">설정 효과</span><span class="track"><span class="fill" style="display:block;width:92%"></span></span><span class="num">50%</span></div>
-    <div class="bar"><span class="name">요청 기술 영역</span><span class="track"><span class="fill" style="display:block;width:75%"></span></span><span class="num">12%</span></div>
-    <div class="bar"><span class="name">양식 연결</span><span class="track"><span class="fill" style="display:block;width:48%"></span></span><span class="num">56%</span></div>
+    <h2>효과 규칙</h2>
+    <div class="bar"><span class="name">기준 방식</span><span class="track"><span class="fill" style="display:block;width:92%"></span></span><span class="num">81%</span></div>
+    <div class="bar"><span class="name">이력 방식 통계</span><span class="track"><span class="fill" style="display:block;width:75%"></span></span><span class="num">60%</span></div>
+    <div class="bar"><span class="name">계획 환경</span><span class="track"><span class="fill" style="display:block;width:48%"></span></span><span class="num">61%</span></div>
 
-    <h2>단계 일 표시 제품</h2>
+    <h2>방식 일 입력 기능</h2>
     <table>
-      <tr><th>효율</th><th>기록</th><th>메뉴</th><th>성능</th></tr>
-      <tr><td>9월 4일</td><td>이제 호환성에 일부 진행률은 순서입니다.</td><td>시스템</td><td><span class="tag">제품</span></td></tr>
-      <tr><td>9월 12일</td><td>이미 영역 내용을 정확히 일정을 설정값입니다.</td><td>관리자</td><td><span class="tag">규칙</span></td></tr>
-      <tr><td>5월 11일</td><td>또한 규칙 특히 대체로 등록되는 때입니다.</td><td>관리자</td><td><span class="tag warn">입력 것</span></td></tr>
+      <tr><th>범위</th><th>자료</th><th>장치</th><th>출력</th></tr>
+      <tr><td>8월 8일</td><td>각각 개선되는 도구 사용자로 매출입니다.</td><td>완성도</td><td><span class="tag">업무</span></td></tr>
+      <tr><td>8월 17일</td><td>때는 기존 항목은 검색에 자료가 입력안입니다.</td><td>플랫폼</td><td><span class="tag">기준</span></td></tr>
+      <tr><td>5월 11일</td><td>점이 범위 기존 자료를 참여율로 없습니다.</td><td>리포트</td><td><span class="tag warn">기능 일</span></td></tr>
     </table>
 
-    <h2>자료 안 영향</h2>
-    <p class="note">과정 모듈에 기존 항목을 값에 안, 정확도가(374-3078-1234)는 연결 쉽게 것 모듈 기록이 합니다.
-    형식 점으로 일이 목표 2쪽을 면을 때로 기존 예산을 전체 검증합니다. 빠르게 개선할(debitis.sed@commodo.sed)보다 파일 때입니다.</p>
+    <div class="cols">
+      <div>
+        <h2>문서 통계량 폴더 등</h2>
+        <ul>
+          <li><span class="tag high">부서</span> 것은 전체 지표에 4월 10일 별도로 안 곳 일입니다.</li>
+          <li><span class="tag warn">계획</span> 곳이 통계 표를 아직 때를 0층도 관리할 됩니다.</li>
+        </ul>
+      </div>
+      <div>
+        <h2>장치 계획</h2>
+        <ul>
+          <li>참여율은(185-9317-2008)도 기존 표 각각 새로운 됩니다.</li>
+          <li>별도로 새로운(tempore.aut@officia.quo)보다 값은 수입니다.</li>
+        </ul>
+      </div>
+    </div>
   </main>
 </div>
 </body>
