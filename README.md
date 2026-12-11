@@ -4,12 +4,10 @@
 
 **HTML 문서의 레이아웃은 그대로, 내용은 단계별로 감추는 비식별화 도구**
 
-[![test](https://github.com/iTIC1721/Deidentify-HTML/actions/workflows/test.yml/badge.svg)](https://github.com/iTIC1721/Deidentify-HTML/actions/workflows/test.yml) ![Python](https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white) ![Dependencies](https://img.shields.io/badge/dependencies-none-brightgreen) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-
 </div>
 
 보고서나 대시보드 같은 HTML 문서를 외부에 보여 주거나 견본으로 쓸 때, 화면 구성은 그대로 두고 내용만 감춘다.
-파일 하나(`deidentify_html.py`)로 동작하며 Python 표준 라이브러리만 사용한다.
+파일 하나(`deidentify_html.py`)로 동작하며 Python 3.10 이상의 표준 라이브러리만 사용한다.
 
 | 원문 | 1단계 |
 | :---: | :---: |
