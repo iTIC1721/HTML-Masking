@@ -2,10 +2,10 @@
 """HTML 문서 비식별화 도구: 레이아웃은 그대로 두고, 단계에 따라 내용을 바꾼다.
 
 단계(--level)
-  1  그럴듯하게: 원문은 그대로 두고 사람 이름·조직명(목록)과 개인정보(탐지)를 같은 형식의 가짜 값으로
+  1  원문은 그대로 두고 사람 이름·조직명(목록)과 개인정보(탐지)를 같은 형식의 가짜 값으로
      바꾸고, 날짜를 옮기고 숫자를 바꾼다. 이름·개인정보는 대응표로 되돌릴 수 있다. 내용은 그대로 읽힌다.
-  2  로렘 입숨(기본): 원문과 무관한 자연스러운 채움 글로 바꾼다. 내용은 알 수 없다.
-  3  완전 무작위: 글자 단위로 무작위 글자로 바꾼다(--mask 는 같은 글자 반복). 내용은 알 수 없다.
+  2  (기본) 원문과 무관한 자연스러운 채움 글로 바꾼다. 내용은 알 수 없다.
+  3  글자 단위로 무작위 글자로 바꾼다(--mask 는 같은 글자 반복). 내용은 알 수 없다.
 Python 3.10 이상, 표준 라이브러리만 사용한다(1단계의 가짜 이름은 Faker 가 있으면 쓴다).
 
 공통
@@ -19,7 +19,7 @@ Python 3.10 이상, 표준 라이브러리만 사용한다(1단계의 가짜 이
   코드가 쓰는 데이터인지 정적으로 구분할 수 없어, 바꾸면 기능이 고장 날 수 있기 때문이다).
 - 실행 결과에 시드와 탐지한 개인정보를 출력하지 않는다.
 
-2단계: 채움 글
+2단계
 - 한글 어절은 같은 음절 수의 채움 어절로 바꾼다. 한자어처럼 보이는 가짜 명사에 받침에 맞는 조사를
   붙이고, 문장 끝(. ? ! 앞)에는 서술어(~합니다 등, --style), 쉼표 앞에는 연결형(~하고 등)을 쓴다.
   숫자·영문·닫는 괄호 바로 뒤에 붙은 한글은 단위 명사(개, 명)나 조사로 채운다.
@@ -29,7 +29,7 @@ Python 3.10 이상, 표준 라이브러리만 사용한다(1단계의 가짜 이
 - 원문에 쓰인 낱말·연도와 --check 단어는 우연히라도 다시 만들지 않는다. 바꿔 넣는 한글은 문서에 이미
   쓰인 음절에서 골라 내장 글꼴 서브셋을 지킨다(문서의 한글 음절이 200개 미만이면 확인하지 않는다).
 
-1단계: 그럴듯하게
+1단계
     python deidentify_html.py 보고서.html --level 1 --people @people.txt --orgs @orgs.txt \
         --key 비밀키 --mapping-out map.json
     python deidentify_html.py 답변.txt --restore map.json       # 가짜 값을 원래 값으로 되돌림
@@ -1017,7 +1017,7 @@ def restore_text(text, mapping):
 class Scrambler:
     """글자를 바꾼다.
 
-    mode: keep(1단계, 원문을 두고 이름·개인정보·날짜·숫자만 그럴듯하게), lorem(2단계, 원문과 무관한
+    mode: keep(1단계, 원문을 두고 이름·개인정보·날짜·숫자만 가짜 값으로), lorem(2단계, 원문과 무관한
     자연스러운 채움 글), scramble(3단계, 글자 단위 무작위), mask(3단계 변형, 같은 글자 반복)
     """
 
@@ -1657,7 +1657,7 @@ def main(argv=None):
         sys.stdout.reconfigure(errors='replace')
     ap = argparse.ArgumentParser(
         description='HTML 문서 비식별화: 레이아웃은 그대로 두고 단계에 따라 내용을 바꾼다. '
-                    '1단계 그럴듯하게(이름·개인정보만), 2단계 로렘 입숨(기본), 3단계 완전 무작위.',
+                    '1단계는 이름·개인정보·날짜·숫자만, 2단계(기본)는 채움 글로, 3단계는 무작위 글자로 바꾼다.',
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog='자세한 설명은 이 파일 맨 위의 설명을 본다. 목록 인자는 쉼표로 구분하고 "@파일"로 읽을 수 있다.')
     ap.add_argument('inputs', nargs='+', help='HTML 파일 또는 폴더(--restore 일 때는 되돌릴 파일)')
@@ -1666,7 +1666,7 @@ def main(argv=None):
     ap.add_argument('--suffix', default='_deid', help='결과 파일 이름 뒤에 붙일 말(기본: _deid)')
     ap.add_argument('--anon-names', action='store_true', help='결과 파일 이름을 deid_001.html 형식으로 바꿈')
     ap.add_argument('--level', type=int, choices=(1, 2, 3), default=2,
-                    help='1: 그럴듯하게(원문 유지, 이름·개인정보만 가짜 값), 2: 로렘 입숨 채움 글(기본), 3: 글자 단위 완전 무작위')
+                    help='1: 원문 유지, 이름·개인정보·날짜·숫자만 가짜 값, 2: 원문과 무관한 채움 글(기본), 3: 글자 단위 무작위')
     ap.add_argument('--style', choices=('formal', 'plain', 'polite'), default='formal',
                     help='2단계 문장 끝 서술어: formal(~합니다, 기본), plain(~한다), polite(~해요)')
     ap.add_argument('--mask', action='store_true', help='3단계에서 무작위 대신 같은 글자 반복(가가가, xxx, 000)')
@@ -1687,7 +1687,7 @@ def main(argv=None):
     ap.add_argument('--encoding', help='입력 인코딩 강제 지정(기본: 자동 감지, 같은 인코딩으로 저장)')
     ap.add_argument('--dry-run', action='store_true', help='저장하지 않고 보고서만 출력')
 
-    n = ap.add_argument_group('1단계 전용(그럴듯하게)',
+    n = ap.add_argument_group('1단계 전용',
                               '원문은 두고 이름·개인정보를 같은 형식의 가짜 값으로 바꾼다. 대응표로 되돌릴 수 있다.')
     n.add_argument('--people', action='append', default=[], metavar='NAMES',
                    help='사람 이름 목록. 예: "홍길동,Jane Doe,@people.txt"')

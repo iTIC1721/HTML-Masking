@@ -11,10 +11,10 @@
 보고서나 대시보드 같은 HTML 문서를 외부에 보여 주거나 견본으로 쓸 때, 화면 구성은 그대로 두고 내용만 감춘다.
 파일 하나(`deidentify_html.py`)로 동작하며 Python 표준 라이브러리만 사용한다.
 
-| 원문 | 1단계 · 그럴듯하게 |
+| 원문 | 1단계 |
 | :---: | :---: |
 | ![원문](docs/images/sample_report.png) | ![1단계](docs/images/level1.png) |
-| **2단계 · 로렘 입숨 (기본)** | **3단계 · 완전 무작위** |
+| **2단계 (기본)** | **3단계** |
 | ![2단계](docs/images/level2.png) | ![3단계](docs/images/level3.png) |
 
 <sub>예시 문서와 결과는 [`examples/`](examples)에 있다. 이름·연락처는 모두 가상의 값이다.</sub>
@@ -44,7 +44,7 @@ python deidentify_html.py 보고서.html --level 1 --people "홍길동,김철수
 
 ## 단계별 설명
 
-### 1단계 · 그럴듯하게
+### 1단계
 
 글은 원문 그대로 두고, 사람·조직을 알아볼 수 있는 값만 같은 형식의 가짜 값으로 바꾼다.
 
@@ -78,7 +78,7 @@ python deidentify_html.py AI답변.txt --restore map.json
 
 </details>
 
-### 2단계 · 로렘 입숨 (기본)
+### 2단계 (기본)
 
 원문과 무관한, 얼핏 보면 자연스러운 한국어 채움 글로 바꾼다.
 
@@ -89,7 +89,7 @@ python deidentify_html.py AI답변.txt --restore map.json
 
 생성 방식은 [Korem Ipsum](https://github.com/sei0/korem-ipsum)(MIT)을 참고했고, 낱말 목록은 직접 작성했다.
 
-### 3단계 · 완전 무작위
+### 3단계
 
 글자 하나하나를 같은 문자 체계의 무작위 글자로 바꾼다. 영문은 폭이 비슷한 글자(좁은 `i`·`l`, 넓은 `m`·`w`)끼리 바꿔 줄바꿈을 유지한다. `--mask`를 주면 같은 글자를 반복한다(`가가가`, `xxx`).
 
