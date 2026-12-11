@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="author" content="홍길동">
+<title>신규 서비스 출시 준비 주간 보고 (2026-03-12)</title>
+<style>
+  body { margin: 0; background: #f3f5f8; font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; color: #1f2933; }
+  .page { width: 860px; margin: 24px auto; }
+  header { background: #1f3a5f; color: #fff; padding: 20px 28px; border-radius: 10px 10px 0 0; }
+  header h1 { margin: 0 0 6px; font-size: 22px; }
+  header p { margin: 0; font-size: 13px; opacity: .85; }
+  main { background: #fff; padding: 24px 28px; border-radius: 0 0 10px 10px; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+  .kpis { display: flex; gap: 12px; margin-bottom: 20px; }
+  .kpi { flex: 1; border: 1px solid #e1e6ec; border-radius: 8px; padding: 12px 14px; }
+  .kpi .lab { font-size: 12px; color: #61707f; }
+  .kpi .val { font-size: 24px; font-weight: 700; margin-top: 4px; }
+  .kpi .val small { font-size: 13px; color: #61707f; font-weight: 400; }
+  h2 { font-size: 16px; margin: 20px 0 10px; border-left: 4px solid #2f80ed; padding-left: 8px; }
+  .bar { display: flex; align-items: center; gap: 10px; margin: 6px 0; font-size: 13px; }
+  .bar .name { width: 120px; color: #3e4c59; }
+  .bar .track { flex: 1; background: #eef1f5; border-radius: 4px; height: 14px; }
+  .bar .fill { background: #2f80ed; height: 14px; border-radius: 4px; }
+  .bar .num { width: 48px; text-align: right; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { border-bottom: 1px solid #e1e6ec; padding: 7px 8px; text-align: left; }
+  th { background: #f7f9fb; color: #3e4c59; }
+  .tag { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; background: #e3f2e8; color: #1e7a3d; }
+  .tag.warn { background: #fdf1dd; color: #9a5b00; }
+  p.note { font-size: 13px; line-height: 1.7; color: #3e4c59; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <h1>신규 서비스 출시 준비 주간 보고</h1>
+    <p>작성 홍길동(gildong.hong@example.com) · 주식회사 샘플랩 플랫폼팀 · 2026-03-12</p>
+  </header>
+  <main>
+    <div class="kpis">
+      <div class="kpi"><div class="lab">완료한 작업</div><div class="val">42 <small>/ 49건</small></div></div>
+      <div class="kpi"><div class="lab">출시 예정일</div><div class="val">3월 27일</div></div>
+      <div class="kpi"><div class="lab">남은 예산</div><div class="val">1,250 <small>만 원</small></div></div>
+    </div>
+
+    <h2>진행 현황</h2>
+    <div class="bar"><span class="name">결제 연동</span><span class="track"><span class="fill" style="display:block;width:92%"></span></span><span class="num">92%</span></div>
+    <div class="bar"><span class="name">회원 가입 화면</span><span class="track"><span class="fill" style="display:block;width:75%"></span></span><span class="num">75%</span></div>
+    <div class="bar"><span class="name">알림 서버</span><span class="track"><span class="fill" style="display:block;width:48%"></span></span><span class="num">48%</span></div>
+
+    <h2>이번 주 주요 일정</h2>
+    <table>
+      <tr><th>날짜</th><th>내용</th><th>담당</th><th>상태</th></tr>
+      <tr><td>3월 9일</td><td>결제 대행사와 연동 테스트를 마쳤습니다.</td><td>김철수</td><td><span class="tag">완료</span></td></tr>
+      <tr><td>3월 11일</td><td>회원 가입 화면의 접근성 점검을 진행했습니다.</td><td>홍길동</td><td><span class="tag">완료</span></td></tr>
+      <tr><td>3월 13일</td><td>알림 서버 부하 시험을 준비하고 있습니다.</td><td>김철수</td><td><span class="tag warn">진행 중</span></td></tr>
+    </table>
+
+    <h2>다음 주 계획</h2>
+    <p class="note">알림 서버의 부하 시험을 마친 뒤, 고객센터(010-1234-5678)와 함께 출시 전 점검 회의를 엽니다.
+    결제 연동은 남은 오류 3건을 고친 다음 최종 승인을 받을 예정입니다. 문의는 김철수(chulsoo.kim@example.com)에게 보내 주십시오.</p>
+  </main>
+</div>
+</body>
+</html>

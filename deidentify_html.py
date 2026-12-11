@@ -327,9 +327,9 @@ class LoremFiller:
             return w[0].upper() + w[1:]
         return w
 
-    def digits(self, s):
+    def digits(self, s, after=''):
         r = self.rnd
-        first = s[0] != '0' and len(s) > 1
+        first = s[0] != '0' and (len(s) > 1 or after == ',')     # 1,250 의 1 은 0이 되면 안 된다
         for _ in range(10):
             d = ''.join(str(r.randint(1 if (i == 0 and first) else 0, 9)) for i in range(len(s)))
             if (d != s or len(s) == 1) and not any(t in d for t in self.banned_terms):
@@ -1134,7 +1134,7 @@ class Scrambler:
             elif after == '%' and len(tok) == 3 and before != '.':
                 new = '100'
             else:
-                new = f.digits(tok)
+                new = f.digits(tok, after)
             out.append(new)
             self.changed += len(tok)
             pos = m.end()
