@@ -66,7 +66,16 @@
 - 가짜 이름과 --numbers consistent 의 가짜 숫자는 마지막 소리의 받침 종류(없음, ㄹ, 그 밖)를 원래 값과
   맞춘다. 뒤에 붙은 조사(이/가, 을/를, 으로/로)가 그대로 맞고, --restore 로 되돌려도 맞다.
   대신 원래 이름의 마지막 받침 종류(세 가지 중 하나)는 드러난다. --numbers scale 은 맞추지 않는다.
-- 목록에 없는 이름은 찾지 못한다. 자동 탐지는 아직 지원하지 않는다.
+- 목록에 없는 이름은 찾지 못한다(이름 자동 탐지는 지원하지 않는다).
+
+개인정보 탐지(--detect, 선택)
+    python deidentify_html.py 보고서.html --detect all --text keep --mapping-out map.json
+- email, phone, rrn(주민·외국인등록번호), card, bizno(사업자등록번호), license(운전면허번호), ip 를
+  찾아 길이·구분 기호를 유지한 가짜 값으로 바꾼다. all 은 버전 번호와 겹치는 ip 를 뺀 전부다.
+- 카드번호는 Luhn, 사업자등록번호는 검증번호, 주민등록번호는 생년월일·성별 자리로 확인한 값만 바꾼다.
+  2020년 10월 이후 주민등록번호는 뒷자리가 임의번호라 체크섬으로 거르지 않는다.
+- 가짜 카드·주민·사업자번호는 검증 규칙을 일부러 어겨 실제 번호와 겹치지 않게 한다.
+- 탐지한 값은 실행 결과에 출력하지 않는다. 계좌·여권번호, 주소는 찾지 않는다.
 
 목록 인자(--keep, --keep-words, --only-terms, --check, --attrs, --people, --orgs)는 쉼표로 구분한다.
 "@파일" 형식으로 주면 그 파일의 각 줄(또는 쉼표로 구분한 값)을 읽는다.
@@ -201,7 +210,7 @@ class Scrambler:
         self.keep_re = _alternation(keep_words)
         self.terms_re = _alternation(only_terms)
         self.dn = dates_numbers if dates_numbers is not None and dates_numbers.active else None
-        self.ps = pseudonyms if pseudonyms is not None and pseudonyms.regex is not None else None
+        self.ps = pseudonyms if pseudonyms is not None and pseudonyms.active else None
         self.text_mode = text_mode
         self.names = 0
         if self.dn is not None:
@@ -213,6 +222,8 @@ class Scrambler:
         self.collecting = False
         if self.dn is not None:
             self.dn.end_collect()
+        if self.ps is not None:
+            self.ps.finish_scan()
         warnings, small = [], []
         for key, chars in self.seen.items():
             pool = sorted(chars)
@@ -270,6 +281,8 @@ class Scrambler:
     def _names(self, t):
         if self.ps is None:
             return self._core(t)
+        if self.collecting:
+            self.ps.scan(t)
         before = self.ps.replaced
         out = self.ps.replace(t, self._core)
         if self.collecting:
@@ -618,6 +631,136 @@ def _latin_name(s):
     return bool(re.fullmatch(r"[A-Za-z][A-Za-z'.-]*(?: [A-Za-z][A-Za-z'.-]*)*", s))
 
 
+# ---------------------------------------------------------------- 개인정보 패턴 탐지(--detect)
+
+PII_LABELS = {'email': '이메일', 'phone': '전화번호', 'rrn': '주민·외국인등록번호', 'card': '카드번호',
+              'bizno': '사업자등록번호', 'license': '운전면허번호', 'ip': 'IP 주소'}
+PII_ALL = ('email', 'phone', 'rrn', 'card', 'bizno', 'license')     # ip 는 버전 번호와 겹쳐 따로 지정
+PII_RE = re.compile(r'''
+ (?P<email>(?<![\w.+-])[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}(?![\w-]))
+|(?P<card>(?<![\d-])(?:[0-9]{4}[- ]?){3}[0-9]{4}(?![\d-])|(?<![\d-])[0-9]{4}[- ]?[0-9]{6}[- ]?[0-9]{5}(?![\d-]))
+|(?P<rrn>(?<![\d-])[0-9]{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12][0-9]|3[01])[- ]?[1-8][0-9]{6}(?![\d-]))
+|(?P<bizno>(?<![\d-])[0-9]{3}-[0-9]{2}-[0-9]{5}(?![\d-]))
+|(?P<license>(?<![\d-])[0-9]{2}-[0-9]{2}-[0-9]{6}-[0-9]{2}(?![\d-]))
+|(?P<phone>(?<![\d+])(?:\+82[- .]?(?:0?1[016789]|0?[2-6][0-9]?)|01[016789]|02|0[3-6][1-5]|070|050[0-9]?)
+           [- .)]?[0-9]{3,4}[- .]?[0-9]{4}(?![0-9])
+          |(?<![\d-])1[5-9][0-9]{2}-[0-9]{4}(?![\d-]))
+|(?P<ip>(?<![\d.])(?:(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\.){3}(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])(?![\d.]))
+''', re.X)
+PHONE_PREFIX_RE = re.compile(r'^(?:\+82[- .]?(?:0?1[016789]|0?2|0?[3-6][0-9])|01[016789]|02|0[3-6][1-5]|070|050[0-9]?|1[5-9][0-9]{2})')
+
+
+def _luhn_ok(digits):
+    total = 0
+    for i, ch in enumerate(reversed(digits)):
+        d = int(ch)
+        if i % 2:
+            d = d * 2 - 9 if d > 4 else d * 2
+        total += d
+    return total % 10 == 0
+
+
+def _bizno_ok(digits):
+    w = [1, 3, 7, 1, 3, 7, 1, 3, 5]
+    total = sum(int(digits[i]) * w[i] for i in range(9)) + int(digits[8]) * 5 // 10
+    return (10 - total % 10) % 10 == int(digits[9])
+
+
+def _rrn_ok(digits, today=None):
+    """생년월일과 성별 자리로 판단한다. 2020년 10월 이후 번호는 뒷자리가 임의번호라 체크섬을 쓰지 않는다."""
+    century = {'1': 1900, '2': 1900, '5': 1900, '6': 1900, '3': 2000, '4': 2000, '7': 2000, '8': 2000}
+    try:
+        born = datetime.date(century[digits[6]] + int(digits[:2]), int(digits[2:4]), int(digits[4:6]))
+    except (KeyError, ValueError):
+        return False
+    return born <= (today or datetime.date.today())
+
+
+def _rrn_old_checksum_ok(digits):
+    w = [2, 3, 4, 5, 6, 7, 8, 9, 2, 3, 4, 5]
+    return (11 - sum(int(digits[i]) * w[i] for i in range(12)) % 11) % 10 == int(digits[12])
+
+
+def pii_valid(kind, value):
+    digits = re.sub(r'[^0-9]', '', value)
+    if kind == 'card':
+        return _luhn_ok(digits)
+    if kind == 'bizno':
+        return _bizno_ok(digits)
+    if kind == 'rrn':
+        return _rrn_ok(digits)
+    return True
+
+
+def _redigit(value, rng, start=0, first_nonzero=False):
+    """start 위치부터 숫자만 무작위 숫자로 바꾼다(구분 기호 유지)."""
+    out, first = list(value), True
+    for i in range(start, len(out)):
+        if out[i].isdigit():
+            out[i] = str(rng.randint(1 if (first and first_nonzero) else 0, 9))
+            first = False
+    return ''.join(out)
+
+
+def fake_pii(kind, value, rng):
+    """형식(길이·구분 기호)을 유지한 가짜 값. 실제로 쓰일 수 있는 번호가 되지 않도록 검증 규칙을 일부러 어긴다."""
+    if kind == 'email':
+        local, _, domain = value.partition('@')
+        labels = domain.split('.')
+
+        def word(s):
+            return ''.join(rng.choice('abcdefghijklmnopqrstuvwxyz') if c.isalpha() and c.islower()
+                           else rng.choice('ABCDEFGHIJKLMNOPQRSTUVWXYZ') if c.isalpha()
+                           else str(rng.randint(0, 9)) if c.isdigit() else c for c in s)
+        return word(local) + '@' + '.'.join([word(lb) for lb in labels[:-1]] + labels[-1:])
+    if kind == 'phone':
+        m = PHONE_PREFIX_RE.match(value)
+        return _redigit(value, rng, m.end() if m else 0, first_nonzero=True)
+    digits_at = [i for i, c in enumerate(value) if c.isdigit()]
+    for _ in range(200):
+        if kind == 'rrn':
+            born = datetime.date(1950, 1, 1) + datetime.timedelta(days=rng.randint(0, 20000))
+            g = value[digits_at[6]]
+            g = rng.choice('12' if g in '12' else '34' if g in '34' else '56' if g in '56' else '78')
+            if born.year >= 2000 and g in '1256':
+                g = str(int(g) + 2)
+            if born.year < 2000 and g in '3478':
+                g = str(int(g) - 2)
+            new_digits = born.strftime('%y%m%d') + g + ''.join(str(rng.randint(0, 9)) for _ in range(6))
+            ok = not _rrn_old_checksum_ok(new_digits)
+        elif kind == 'card':
+            new_digits = value[digits_at[0]] + ''.join(str(rng.randint(0, 9)) for _ in digits_at[1:])
+            ok = not _luhn_ok(new_digits)
+        elif kind == 'bizno':
+            new_digits = ''.join(str(rng.randint(0, 9)) for _ in digits_at)
+            ok = new_digits[0] != '0' and not _bizno_ok(new_digits)
+        elif kind == 'license':
+            new_digits = str(rng.randint(11, 28)) + ''.join(str(rng.randint(0, 9)) for _ in digits_at[2:])
+            ok = True
+        elif kind == 'ip':
+            octets = value.split('.')
+            return '.'.join(str(rng.randint(10 ** (len(o) - 1) if len(o) > 1 else 0,
+                                            min(255, 10 ** len(o) - 1))) for o in octets)
+        else:
+            return _redigit(value, rng)
+        if ok:
+            break
+    out = list(value)
+    for i, d in zip(digits_at, new_digits):
+        out[i] = d
+    return ''.join(out)
+
+
+def term_pattern(t):
+    """대응표의 글자열을 찾는 정규식. 영문·숫자로 시작하거나 끝나면 단어 경계를 둔다."""
+    p = re.escape(t)
+    if t[:1].isascii() and t[:1].isalnum():
+        p = r'(?<![A-Za-z0-9])' + p
+    if t[-1:].isascii() and t[-1:].isalnum():
+        p = p + r'(?![A-Za-z0-9])'
+    return p
+
+
 class Pseudonymizer:
     """사람 이름·조직명 목록을 같은 글자 수의 그럴듯한 가짜 이름으로 바꾼다.
 
@@ -625,8 +768,11 @@ class Pseudonymizer:
     Faker 가 설치되어 있으면 사람 이름에 쓰고, 없으면 내장 목록을 쓴다.
     """
 
-    def __init__(self, seed, key=None, people=(), orgs=(), variants=False):
+    def __init__(self, seed, key=None, people=(), orgs=(), variants=False, detect=()):
         self.seed, self.key = seed, key
+        self.detect = set(detect)
+        self.found = {}              # 탐지 종류 → 탐지한 원래 값 개수
+        self._dirty = False
         self.mapping = {}            # 원래 → 가짜
         self.kind = {}               # 원래 → person / org
         self.replaced = 0
@@ -660,10 +806,39 @@ class Pseudonymizer:
                 self._variant((core + suf).strip(), (fcore + fsuf).strip(), originals, 'org')
             if suf in LEGAL_FORMS and len((pre + core).strip()) >= 3:
                 self._variant((pre + core).strip(), (fpre + fcore).strip(), originals, 'org')
+        self.rebuild()
+
+    def rebuild(self):
         terms = sorted(self.mapping, key=len, reverse=True)
-        self.regex = re.compile('|'.join(
-            (r'(?<![A-Za-z])%s(?![A-Za-z])' if _latin_name(t) else '%s') % re.escape(t) for t in terms)) \
-            if terms else None
+        self.regex = re.compile('|'.join(term_pattern(t) for t in terms)) if terms else None
+        self._dirty = False
+
+    @property
+    def active(self):
+        return bool(self.mapping) or bool(self.detect)
+
+    def scan(self, t):
+        """개인정보 패턴을 찾아 대응표에 더한다(1차 수집 단계에서 호출)."""
+        if not self.detect:
+            return
+        used = set(self.mapping) | set(self.mapping.values())
+        for m in PII_RE.finditer(t):
+            kind, value = m.lastgroup, m.group()
+            if kind not in self.detect or value in self.mapping or not pii_valid(kind, value):
+                continue
+            for attempt in range(50):
+                fake = fake_pii(kind, value, self._rng(kind + ':' + value, attempt))
+                if fake not in used and fake != value:
+                    break
+            self.mapping[value] = fake
+            self.kind[value] = kind
+            used.update((value, fake))
+            self.found[kind] = self.found.get(kind, 0) + 1
+            self._dirty = True
+
+    def finish_scan(self):
+        if self._dirty:
+            self.rebuild()
 
     def _add(self, name, fake, kind, used):
         self.mapping[name] = fake
@@ -792,25 +967,24 @@ class Pseudonymizer:
         return ''.join(out)
 
     def save(self, path):
-        data = {
-            'note': '원래 이름과 가짜 이름의 대응표다. 원래 이름을 되찾는 열쇠이므로 문서와 함께 공유하지 않는다.',
-            'people': {k: v for k, v in self.mapping.items() if self.kind[k] == 'person'},
-            'orgs': {k: v for k, v in self.mapping.items() if self.kind[k] == 'org'},
-        }
+        data = {'note': '원래 값과 가짜 값의 대응표다. 원래 값을 되찾는 열쇠이므로 문서와 함께 공유하지 않는다.'}
+        group = {'person': 'people', 'org': 'orgs'}
+        for k, v in self.mapping.items():
+            data.setdefault(group.get(self.kind[k], self.kind[k]), {})[k] = v
         Path(path).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding='utf-8')
 
 
 def restore_text(text, mapping):
     """가짜 이름을 원래 이름으로 되돌린다(긴 것부터)."""
     reverse = {}
-    for group in ('people', 'orgs'):
-        for orig, fake in mapping.get(group, {}).items():
-            reverse[fake] = orig
+    for group, pairs in mapping.items():
+        if isinstance(pairs, dict):
+            for orig, fake in pairs.items():
+                reverse[fake] = orig
     if not reverse:
         return text, 0
     terms = sorted(reverse, key=len, reverse=True)
-    rx = re.compile('|'.join(
-        (r'(?<![A-Za-z])%s(?![A-Za-z])' if _latin_name(t) else '%s') % re.escape(t) for t in terms))
+    rx = re.compile('|'.join(term_pattern(t) for t in terms))
     count = len(rx.findall(text))
     return rx.sub(lambda m: reverse[m.group()], text), count
 
@@ -1187,8 +1361,10 @@ def process(src, dst, args, seed, dn=None, ps=None):
         if args.numbers == 'scale':
             warnings.append('--numbers scale: 원래 숫자 하나를 아는 사람은 배율을 계산해 나머지 숫자를 되살릴 수 있다.')
     if sc.ps is not None:
-        warnings.append(f'가짜 이름: 목록의 이름 {sc.names}곳을 바꿨다'
-                        + (' (Faker 사용).' if sc.ps.faker else ' (내장 목록 사용, Faker를 설치하면 더 다양한 이름을 씀).'))
+        found = ', '.join(f'{PII_LABELS[k]} {n}개' for k, n in sorted(sc.ps.found.items()))
+        warnings.append(f'가짜 값: 목록의 이름과 탐지한 값 {sc.names}곳을 바꿨다'
+                        + (f'(지금까지 탐지: {found})' if found else '')
+                        + ('. 이름은 Faker 사용.' if sc.ps.faker else '.'))
     if args.images == 'keep':
         n_img = len(re.findall(r'data:image/(?!svg)', html, re.I))
         if n_img:
@@ -1204,9 +1380,13 @@ def process(src, dst, args, seed, dn=None, ps=None):
         warnings.append(f'<script>/<style> 안의 비ASCII 글자 {stats.raw_letters}자는 바꾸지 않았다(UI 문구, CSS content 등).')
 
     checks = []
-    for term in args.check + args.only_terms + (list(ps.mapping) if ps is not None else []):
+    named = [k for k in ps.mapping if ps.kind[k] in ('person', 'org')] if ps is not None else []
+    for term in args.check + args.only_terms + named:
         if term not in [c[0] for c in checks]:
             checks.append((term, visible_count(result, term)))
+    # 탐지한 값은 개인정보이므로 화면에 출력하지 않고 남은 개수만 알린다.
+    detected = [k for k in ps.mapping if ps.kind[k] not in ('person', 'org')] if ps is not None else []
+    leftover = sum(1 for k in detected if visible_count(result, k))
 
     if not args.dry_run:
         dst.parent.mkdir(parents=True, exist_ok=True)
@@ -1221,7 +1401,10 @@ def process(src, dst, args, seed, dn=None, ps=None):
         print('  경고:', w)
     for term, cnt in checks:
         print(f'  확인: "{term}" {cnt}회 남음' + ('' if cnt == 0 else '  <-- 확인 필요'))
-    return all(cnt == 0 for _, cnt in checks)
+    if detected:
+        print(f'  확인: 탐지한 값 {len(detected)}종 중 {leftover}종이 결과에 남음'
+              + ('' if leftover == 0 else '  <-- <script> 안 등 바꾸지 않는 곳에 있음. 확인 필요'))
+    return all(cnt == 0 for _, cnt in checks) and leftover == 0
 
 
 def main(argv=None):
@@ -1279,6 +1462,10 @@ def main(argv=None):
                    help='조직명 목록. 예: "주식회사 한빛전자,Acme Corp.,@orgs.txt"(법인 표기를 뺀 이름도 함께 바뀜)')
     n.add_argument('--name-variants', action='store_true',
                    help='이름 일부도 바꿈: 한국어 세 글자 이름의 성을 뺀 이름, 영문 이름·성 각각(흔한 낱말과 겹칠 수 있음)')
+    n.add_argument('--detect', default='', metavar='TYPES',
+                   help='개인정보 패턴을 찾아 형식을 유지한 가짜 값으로 바꿈: email, phone, rrn(주민·외국인등록번호), '
+                        'card(Luhn 검증), bizno(사업자등록번호, 검증), license(운전면허번호), ip. '
+                        '"all" 은 ip 를 뺀 전부')
     n.add_argument('--text', choices=('scramble', 'keep'), default='scramble',
                    help='목록 밖의 글을 무작위 글자로 바꿀지(기본) 그대로 둘지(keep: 가명 처리만)')
     n.add_argument('--mapping-out', metavar='JSON', help='원래 이름 → 가짜 이름 대응표를 저장(공유 금지)')
@@ -1296,6 +1483,12 @@ def main(argv=None):
     args.keep_words = split_list(args.keep_words)
     args.only_terms = split_list(args.only_terms)
     args.check = split_list(args.check)
+    args.detect = split_list([args.detect])
+    if 'all' in args.detect:
+        args.detect = sorted((set(args.detect) - {'all'}) | set(PII_ALL))
+    bad_detect = set(args.detect) - set(PII_LABELS)
+    if bad_detect:
+        ap.error(f'알 수 없는 탐지 종류: {", ".join(sorted(bad_detect))}')
     args.people = split_list(args.people)
     args.orgs = split_list(args.orgs)
     args.attrs = {a.lower() for a in split_list([args.attrs])}
@@ -1316,7 +1509,7 @@ def main(argv=None):
             args.numbers = 'consistent'
     # 견본 변환·가짜 이름은 원래 값으로 가짜 값을 계산한다. 키가 없으면 이번 실행에서만 쓰는 비밀 값을
     # 만들어 쓰고 출력하지 않는다. --seed 로만 고정하면 시드를 아는 사람이 결과를 되짚을 수 있다.
-    derived = args.shift_dates or args.numbers != 'random' or args.people or args.orgs
+    derived = args.shift_dates or args.numbers != 'random' or args.people or args.orgs or args.detect
     key = args.key
     if derived and key is None:
         if args.seed is None:
@@ -1330,10 +1523,10 @@ def main(argv=None):
         ap.error('--date-shift-range 는 LO:HI 형식의 정수여야 한다. 예: -365:365')
     dn = DateNumberTransformer(base_seed, key, args.shift_dates, (min(lo, hi), max(lo, hi)),
                                args.keep_weekday, args.md_dates, args.numbers)
-    ps = Pseudonymizer(base_seed, key, args.people, args.orgs, args.name_variants) \
-        if (args.people or args.orgs) else None
+    ps = Pseudonymizer(base_seed, key, args.people, args.orgs, args.name_variants, args.detect) \
+        if (args.people or args.orgs or args.detect) else None
     if args.text == 'keep' and not (ps or dn.active or args.only_terms):
-        ap.error('--text keep 은 --people/--orgs, 견본 변환, --only-terms 중 하나와 함께 써야 한다.')
+        ap.error('--text keep 은 --people/--orgs, --detect, 견본 변환, --only-terms 중 하나와 함께 써야 한다.')
 
     ok = True
     for i, src in enumerate(files, 1):
@@ -1345,7 +1538,7 @@ def main(argv=None):
         ok &= process(src, dst, args, base_seed + i - 1, dn, ps)
     if ps is not None and args.mapping_out and not args.dry_run:
         ps.save(args.mapping_out)
-        print(f'\n대응표 저장: {args.mapping_out} (원래 이름을 되찾는 열쇠이므로 공유하지 않는다)')
+        print(f'\n대응표 저장: {args.mapping_out} (원래 값을 되찾는 열쇠이므로 공유하지 않는다)')
     return 0 if ok else 1
 
 
@@ -1368,7 +1561,7 @@ def restore_files(args):
         if not args.dry_run:
             dst.parent.mkdir(parents=True, exist_ok=True)
             dst.write_bytes(restored.encode(enc, errors='xmlcharrefreplace'))
-        print(f'[{p.name}] -> {dst}: 가짜 이름 {count}곳을 원래 이름으로 되돌렸다.')
+        print(f'[{p.name}] -> {dst}: 가짜 값 {count}곳을 원래 값으로 되돌렸다.')
     return 0
 
 

@@ -319,6 +319,60 @@ class TestPseudonyms(Base):
         self.assertEqual(p.mapping['홍길동'], q.mapping['홍길동'])
 
 
+class TestDetect(Base):
+    HTML = ('<p>메일 gd.hong@example.co.kr, 휴대폰 010-1234-5678, 대표 02-345-6789, '
+            '국제 +82-10-9876-5432, 고객센터 1588-1234, 주민 900101-1234567, 새 번호 211015-4123456, '
+            '잘못된 날짜 991332-1234567, 카드 4111-1111-1111-1111, 무효 카드 1234-5678-9012-3456, '
+            '사업자 220-81-62517, 무효 사업자 123-45-67890, 면허 11-23-456789-01, '
+            '서버 192.168.0.10, 주문번호 20261210123456</p>')
+    VALID = ['gd.hong@example.co.kr', '010-1234-5678', '02-345-6789', '+82-10-9876-5432', '1588-1234',
+             '900101-1234567', '211015-4123456', '4111-1111-1111-1111', '220-81-62517', '11-23-456789-01']
+    INVALID = ['991332-1234567', '1234-5678-9012-3456', '123-45-67890', '20261210123456']
+
+    def test_detect_all_replaces_valid_only(self):
+        out, report, code = self.run_tool(self.HTML, '--detect', 'all', '--text', 'keep', '--key', 'k')
+        self.assertEqual(code, 0)
+        for v in self.VALID:
+            self.assertNotIn(v, out)
+        for v in self.INVALID:
+            self.assertIn(v, out)
+        self.assertIn('192.168.0.10', out)          # ip 는 all 에 들지 않는다
+        for v in self.VALID:                         # 탐지한 값은 보고서에 출력하지 않는다
+            self.assertNotIn(v, report)
+
+    def test_formats_preserved_and_fakes_invalid(self):
+        out, _, _ = self.run_tool(self.HTML, '--detect', 'all,ip', '--text', 'keep', '--key', 'k')
+        self.assertRegex(out, r'메일 [a-z]{2}\.[a-z]{4}@[a-z]{7}\.[a-z]{2}\.kr,')
+        self.assertRegex(out, r'휴대폰 010-[1-9]\d{3}-\d{4},')
+        self.assertRegex(out, r'국제 \+82-10-\d{4}-\d{4},')
+        card = re.search(r'카드 (\d{4}-\d{4}-\d{4}-\d{4}),', out).group(1)
+        self.assertFalse(D._luhn_ok(card.replace('-', '')))
+        rrn = re.search(r'주민 (\d{6}-\d{7}),', out).group(1).replace('-', '')
+        self.assertTrue(D._rrn_ok(rrn))
+        self.assertFalse(D._rrn_old_checksum_ok(rrn))
+        biz = re.search(r'사업자 (\d{3}-\d{2}-\d{5}),', out).group(1).replace('-', '')
+        self.assertFalse(D._bizno_ok(biz))
+        self.assertNotIn('192.168.0.10', out)
+        self.assertRegex(out, r'서버 \d{3}\.\d{3}\.\d\.\d\d,')
+
+    def test_detected_restore_and_script_leftover(self):
+        html = self.HTML + '<script>var o="gd.hong@example.co.kr";</script>'
+        mapping = self.tmp / 'm.json'
+        out, report, code = self.run_tool(html, '--detect', 'email,phone', '--text', 'keep',
+                                          '--mapping-out', str(mapping))
+        self.assertEqual(code, 1)                    # <script> 안에 남은 값이 있으면 1
+        self.assertIn('1종이 결과에 남음', report)
+        data = json.loads(mapping.read_text(encoding='utf-8'))
+        self.assertIn('gd.hong@example.co.kr', data['email'])
+        restored, count = D.restore_text(out, data)
+        self.assertEqual(restored, html)
+
+    def test_unknown_detect_type(self):
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()), \
+                self.assertRaises(SystemExit):
+            self.run_tool('<p>x</p>', '--detect', 'passport')
+
+
 class TestParticles(Base):
     """바꾼 말 뒤의 조사가 그대로 맞도록 받침 종류를 유지하는지 확인한다."""
 
