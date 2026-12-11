@@ -1,73 +1,12 @@
 #!/usr/bin/env python3
-"""HTML 문서 비식별화 도구: 레이아웃은 그대로 두고, 단계에 따라 내용을 바꾼다.
+"""HTML 문서의 레이아웃은 그대로 두고 내용을 바꾸는 비식별화 도구.
 
-단계(--level)
-  1  원문은 그대로 두고 사람 이름·조직명(목록)과 개인정보(탐지)를 같은 형식의 가짜 값으로
-     바꾸고, 날짜를 옮기고 숫자를 바꾼다. 이름·개인정보는 대응표로 되돌릴 수 있다. 내용은 그대로 읽힌다.
-  2  (기본) 원문과 무관한 자연스러운 채움 글로 바꾼다. 내용은 알 수 없다.
-  3  글자 단위로 무작위 글자로 바꾼다(--mask 는 같은 글자 반복). 내용은 알 수 없다.
-Python 3.10 이상, 표준 라이브러리만 사용한다(1단계의 가짜 이름은 Faker 가 있으면 쓴다).
+  --level 1  원문은 두고 이름·개인정보·날짜·숫자만 같은 형식의 가짜 값으로 바꾼다.
+  --level 2  원문과 무관한 자연스러운 채움 글로 바꾼다(기본).
+  --level 3  글자 단위로 무작위 글자로 바꾼다.
 
-공통
-- 원문에서 가져오는 것은 2·3단계 기준으로 어절의 글자 수, 띄어쓰기·문장 부호의 위치, 태그 구조뿐이다.
-- 바꾸는 곳: 텍스트 노드(인라인 SVG의 <text> 포함), <title>, <textarea>, 속성(title, alt, aria-label,
-  placeholder 등, --attrs), 화면에 보이는 <input>의 value, <meta name="author|description|..." content>,
-  링크 주소(<a href>, <form action> 등, scheme 과 #id 이동은 유지), 숫자 문자 참조(&#54620;).
-- base64 내장 이미지는 같은 크기의 회색 그림으로 바꾸고(--images keep 으로 유지), HTML 주석은 지운다.
-- 바꾸지 않는 곳: 태그 구조, class, id, style 속성(막대 너비 등), 자원 주소(src, <link href>),
-  <script>·<style> 안의 내용(남은 글자 수는 경고로 표시한다. 스크립트 안의 문자열이 화면 문구인지
-  코드가 쓰는 데이터인지 정적으로 구분할 수 없어, 바꾸면 기능이 고장 날 수 있기 때문이다).
-- 실행 결과에 시드와 탐지한 개인정보를 출력하지 않는다.
-
-2단계
-- 한글 어절은 같은 음절 수의 채움 어절로 바꾼다. 한자어처럼 보이는 가짜 명사에 받침에 맞는 조사를
-  붙이고, 문장 끝(. ? ! 앞)에는 서술어(~합니다 등, --style), 쉼표 앞에는 연결형(~하고 등)을 쓴다.
-  숫자·영문·닫는 괄호 바로 뒤에 붙은 한글은 단위 명사(개, 명)나 조사로 채운다.
-  Korem Ipsum(github.com/sei0/korem-ipsum, MIT)의 방식을 참고했고 낱말 목록은 직접 작성했다.
-- 영문 낱말은 같은 글자 수의 로렘 입숨 낱말(dolor, amet 등)로, 숫자는 같은 자릿수의 무작위 숫자로
-  바꾼다. 날짜(2026-12-10), 시각(14:30), 단위 숫자(12월, 3일)는 원문과 무관한 유효한 값으로 채운다.
-- 원문에 쓰인 낱말·연도와 --check 단어는 우연히라도 다시 만들지 않는다. 바꿔 넣는 한글은 문서에 이미
-  쓰인 음절에서 골라 내장 글꼴 서브셋을 지킨다(문서의 한글 음절이 200개 미만이면 확인하지 않는다).
-
-1단계
-    python deidentify_html.py 보고서.html --level 1 --people @people.txt --orgs @orgs.txt \
-        --key 비밀키 --mapping-out map.json
-    python deidentify_html.py 답변.txt --restore map.json       # 가짜 값을 원래 값으로 되돌림
-- 이름은 같은 글자 수, 같은 마지막 받침 종류(조사가 그대로 맞음)의 가짜 이름으로 바꾼다. 조직명은 법인
-  표기·업종어(주식회사, 전자 등)를 유지하고, 법인 표기를 뺀 이름(3글자 이상)도 함께 바꾼다.
-  --name-variants 는 성을 뺀 이름, 영문 이름·성 각각도 바꾼다(흔한 낱말과 겹칠 수 있어 기본 꺼짐).
-- --detect(기본 all): email, phone, rrn(주민·외국인등록번호), card(Luhn), bizno(검증번호),
-  license(운전면허번호), ip 를 찾아 길이·구분 기호를 유지한 가짜 값으로 바꾼다. all 은 ip 를 뺀 전부다.
-  주민등록번호는 2020년 10월 이후 뒷자리가 임의번호라 생년월일·성별 자리로만 확인한다. 가짜 카드·
-  주민·사업자번호는 검증 규칙을 일부러 어겨 실제 번호와 겹치지 않게 한다.
-- 날짜·숫자(기본으로 켬): 날짜를 모두 같은 날수만큼 옮기고(Google Cloud DLP 방식, 요일 유지,
-  12/10 같은 짧은 날짜 포함), 같은 숫자는 같은 가짜 숫자로 바꾼다. 날짜 간격과 숫자 관계는 남는다.
-  --no-shift-dates, --no-keep-weekday, --no-md-dates, --numbers keep 으로 끈다.
-  --numbers scale 은 비율을 유지하지만 원래 숫자 하나로 배율이 드러난다.
-- 기본값만 써도 변화가 보이도록 했다. 이름이 하나도 바뀌지 않았거나 바뀐 곳이 없으면 경고한다.
-- 같은 --key 면 문서와 실행이 달라도 같은 가짜 값을 쓴다. 키가 없으면 실행마다 새 비밀 값을 쓴다.
-  --seed 만으로 고정하면 시드를 아는 사람이 되짚을 수 있어 경고한다.
-- 대응표(--mapping-out)는 원래 값을 되찾는 열쇠이므로 공유하지 않는다. 옮긴 날짜·바꾼 숫자는 대응표에
-  들어가지 않아 --restore 로 되돌아오지 않는다. 목록에 없는 이름은 찾지 못한다.
-
-사용 예
-    python deidentify_html.py 보고서.html                     # 2단계, 보고서_deid.html 생성
-    python deidentify_html.py 보고서.html --level 3 -o 결과.html
-    python deidentify_html.py 문서폴더 -r -o 결과폴더 --anon-names
-    python deidentify_html.py 보고서.html --keep "button,nav,.toc"   # 메뉴·버튼 글자 유지
-    python deidentify_html.py 보고서.html --keep-words "요약,근거,@ui_words.txt"
-    python deidentify_html.py 보고서.html --check "홍길동,A-1234"      # 남으면 종료 코드 1
-
-목록 인자(--keep, --keep-words, --check, --attrs, --people, --orgs)는 쉼표로 구분한다.
-"@파일" 형식으로 주면 그 파일의 각 줄(또는 쉼표로 구분한 값)을 읽는다.
-
-한계
-- 레이아웃을 지키기 위해 어절 길이, 숫자 자릿수, 문장 부호 위치는 원문과 같다. 원본이나 양식을 아는
-  사람은 어떤 양식의 문서인지 알아볼 수 있다.
-- 2단계의 영문은 글자 수는 같지만 글자 폭이 달라 비례폭 글꼴에서 줄바꿈이 조금 달라질 수 있다.
-- 정식 HTML 파서가 아니라 토크나이저 수준으로 처리한다. 닫는 태그가 생략된 요소는
-  p, li, td 등 흔한 경우만 보정하므로, --keep 대상 요소는 닫는 태그가 있어야 정확하다.
-- 그림 안의 글자는 읽지 못한다. 외부 이미지는 실행 결과에 표시된 개수를 보고 따로 처리한다.
+Python 3.10 이상, 표준 라이브러리만 사용한다. 사용법은 python deidentify_html.py --help 로 본다.
+자세한 설명: https://github.com/iTIC1721/Deidentify-HTML
 """
 import argparse
 import base64
@@ -1659,7 +1598,8 @@ def main(argv=None):
         description='HTML 문서 비식별화: 레이아웃은 그대로 두고 단계에 따라 내용을 바꾼다. '
                     '1단계는 이름·개인정보·날짜·숫자만, 2단계(기본)는 채움 글로, 3단계는 무작위 글자로 바꾼다.',
         formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog='자세한 설명은 이 파일 맨 위의 설명을 본다. 목록 인자는 쉼표로 구분하고 "@파일"로 읽을 수 있다.')
+        epilog='목록 인자는 쉼표로 구분하고 "@파일"로 읽을 수 있다. '
+               '자세한 설명: https://github.com/iTIC1721/Deidentify-HTML')
     ap.add_argument('inputs', nargs='+', help='HTML 파일 또는 폴더(--restore 일 때는 되돌릴 파일)')
     ap.add_argument('-o', '--output', help='결과 파일(입력이 파일 하나일 때) 또는 결과 폴더')
     ap.add_argument('-r', '--recursive', action='store_true', help='폴더의 하위 폴더까지 처리')
