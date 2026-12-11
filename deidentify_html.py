@@ -3,7 +3,7 @@
 
 단계(--level)
   1  그럴듯하게: 원문은 그대로 두고 사람 이름·조직명(목록)과 개인정보(탐지)를 같은 형식의 가짜 값으로
-     바꾼다. 날짜·숫자도 선택해 바꿀 수 있다. 대응표로 되돌릴 수 있다. 내용은 그대로 읽힌다.
+     바꾸고, 날짜를 옮기고 숫자를 바꾼다. 이름·개인정보는 대응표로 되돌릴 수 있다. 내용은 그대로 읽힌다.
   2  로렘 입숨(기본): 원문과 무관한 자연스러운 채움 글로 바꾼다. 내용은 알 수 없다.
   3  완전 무작위: 글자 단위로 무작위 글자로 바꾼다(--mask 는 같은 글자 반복). 내용은 알 수 없다.
 Python 3.10 이상, 표준 라이브러리만 사용한다(1단계의 가짜 이름은 Faker 가 있으면 쓴다).
@@ -40,9 +40,11 @@ Python 3.10 이상, 표준 라이브러리만 사용한다(1단계의 가짜 이
   license(운전면허번호), ip 를 찾아 길이·구분 기호를 유지한 가짜 값으로 바꾼다. all 은 ip 를 뺀 전부다.
   주민등록번호는 2020년 10월 이후 뒷자리가 임의번호라 생년월일·성별 자리로만 확인한다. 가짜 카드·
   주민·사업자번호는 검증 규칙을 일부러 어겨 실제 번호와 겹치지 않게 한다.
-- --sample(= --shift-dates --keep-weekday --numbers consistent): 날짜를 모두 같은 날수만큼 옮기고
-  (Google Cloud DLP 방식), 같은 숫자는 같은 가짜 숫자로 바꾼다. 날짜 간격과 숫자 관계는 남는다.
+- 날짜·숫자(기본으로 켬): 날짜를 모두 같은 날수만큼 옮기고(Google Cloud DLP 방식, 요일 유지,
+  12/10 같은 짧은 날짜 포함), 같은 숫자는 같은 가짜 숫자로 바꾼다. 날짜 간격과 숫자 관계는 남는다.
+  --no-shift-dates, --no-keep-weekday, --no-md-dates, --numbers keep 으로 끈다.
   --numbers scale 은 비율을 유지하지만 원래 숫자 하나로 배율이 드러난다.
+- 기본값만 써도 변화가 보이도록 했다. 이름이 하나도 바뀌지 않았거나 바뀐 곳이 없으면 경고한다.
 - 같은 --key 면 문서와 실행이 달라도 같은 가짜 값을 쓴다. 키가 없으면 실행마다 새 비밀 값을 쓴다.
   --seed 만으로 고정하면 시드를 아는 사람이 되짚을 수 있어 경고한다.
 - 대응표(--mapping-out)는 원래 값을 되찾는 열쇠이므로 공유하지 않는다. 옮긴 날짜·바꾼 숫자는 대응표에
@@ -393,7 +395,8 @@ WEEKDAY_RE = re.compile(r'(\s*\(\s*)([월화수목금토일])(요일)?(\s*\))|(\
 
 
 def _is_ascii_word(c):
-    return c.isascii() and (c.isalpha() or c == '_')
+    """영문 글자인지(V12, R-41 같은 식별 번호 판단용). 밑줄은 파일 이름의 구분 기호로 보아 넣지 않는다."""
+    return c.isascii() and c.isalpha()
 
 
 class DateNumberTransformer:
@@ -1593,7 +1596,14 @@ def process(src, dst, args, seed, dn=None, ps=None):
                         + (f'(지금까지 탐지: {found})' if found else '')
                         + ('. 이름은 Faker 사용.' if sc.ps.faker else '.'))
     if args.level == 1:
-        warnings.append('1단계: 목록의 이름과 탐지한 개인정보 밖의 글은 원문 그대로다. 내용을 감춰야 하면 2·3단계를 쓴다.')
+        named_hits = sc.names if sc.ps is not None else 0
+        date_hits = (sc.dn.dates + sc.dn.numbers_changed) if sc.dn is not None else 0
+        if named_hits == 0 and date_hits == 0:
+            warnings.append('1단계에서 바뀐 곳이 없다. 사람 이름·조직명 목록(--people, --orgs)을 주거나 '
+                            '내용까지 감추려면 2·3단계를 쓴다.')
+        elif named_hits == 0:
+            warnings.append('이름은 하나도 바뀌지 않았다. 1단계는 목록(--people, --orgs)에 없는 이름을 찾지 못한다.')
+        warnings.append('1단계: 이름·개인정보·날짜·숫자 밖의 글은 원문 그대로다. 내용을 감춰야 하면 2·3단계를 쓴다.')
     if args.images == 'keep':
         n_img = len(re.findall(r'data:image/(?!svg)', html, re.I))
         if n_img:
@@ -1636,7 +1646,7 @@ def process(src, dst, args, seed, dn=None, ps=None):
     return all(cnt == 0 for _, cnt in checks) and leftover == 0
 
 
-LEVEL1_ONLY = ('people', 'orgs', 'name_variants', 'detect', 'sample', 'shift_dates', 'keep_weekday', 'md_dates',
+LEVEL1_ONLY = ('people', 'orgs', 'name_variants', 'detect', 'shift_dates', 'keep_weekday', 'md_dates',
                'numbers', 'key', 'mapping_out', 'date_shift_range')
 
 
@@ -1688,15 +1698,16 @@ def main(argv=None):
     n.add_argument('--detect', default=None, metavar='TYPES',
                    help='개인정보 패턴: email, phone, rrn, card, bizno, license, ip. "all" 은 ip 를 뺀 전부(1단계 기본), '
                         '"none" 은 끔')
-    n.add_argument('--sample', action='store_true', help='--shift-dates --keep-weekday --numbers consistent 를 한 번에 켬')
-    n.add_argument('--shift-dates', action='store_true', help='날짜를 모두 같은 날수만큼 옮김')
+    n.add_argument('--shift-dates', action=argparse.BooleanOptionalAction, default=None,
+                   help='날짜를 모두 같은 날수만큼 옮김(1단계 기본: 켬)')
     n.add_argument('--date-shift-range', default='-365:365', metavar='LO:HI',
                    help='이동 날수를 고를 범위(기본: -365:365, 7일 미만은 제외)')
-    n.add_argument('--keep-weekday', action='store_true', help='7의 배수만큼 옮겨 요일을 유지(요일 패턴은 남음)')
-    n.add_argument('--md-dates', action='store_true',
-                   help='12/10 같은 짧은 날짜도 옮김. 문서의 다른 날짜와 가까운 달일 때만 날짜로 봄')
-    n.add_argument('--numbers', choices=('keep', 'consistent', 'scale'), default='keep',
-                   help='keep: 숫자 유지(기본), consistent: 같은 숫자는 같은 가짜 숫자로, '
+    n.add_argument('--keep-weekday', action=argparse.BooleanOptionalAction, default=None,
+                   help='7의 배수만큼 옮겨 요일을 유지(1단계 기본: 켬, 요일 패턴은 남음)')
+    n.add_argument('--md-dates', action=argparse.BooleanOptionalAction, default=None,
+                   help='12/10 같은 짧은 날짜도 옮김. 문서의 다른 날짜와 가까운 달일 때만 날짜로 봄(1단계 기본: 켬)')
+    n.add_argument('--numbers', choices=('consistent', 'keep', 'scale'), default=None,
+                   help='consistent: 같은 숫자는 같은 가짜 숫자로(1단계 기본), keep: 숫자 유지, '
                         'scale: 같은 배율을 곱해 비율 유지(위험: 숫자 하나로 배율이 드러남)')
     n.add_argument('--key', help='비밀 키. 같은 키면 실행과 문서가 달라도 같은 가짜 값·이동 날수를 씀')
     n.add_argument('--mapping-out', metavar='JSON', help='원래 값 → 가짜 값 대응표를 저장(공유 금지)')
@@ -1739,10 +1750,11 @@ def main(argv=None):
 
     dn = ps = None
     if args.level == 1:
-        if args.sample:
-            args.shift_dates = args.keep_weekday = True
-            if args.numbers == 'keep':
-                args.numbers = 'consistent'
+        # 기본값만 써도 변화가 보이도록 날짜·숫자 변환을 기본으로 켠다.
+        args.shift_dates = True if args.shift_dates is None else args.shift_dates
+        args.keep_weekday = True if args.keep_weekday is None else args.keep_weekday
+        args.md_dates = True if args.md_dates is None else args.md_dates
+        args.numbers = args.numbers or 'consistent'
         # 가짜 값은 원래 값으로 계산한다. 키가 없으면 이번 실행에서만 쓰는 비밀 값을 만들어 쓰고 출력하지 않는다.
         key = args.key
         if key is None:

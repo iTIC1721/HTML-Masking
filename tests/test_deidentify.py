@@ -280,7 +280,8 @@ class TestDatesNumbers(Base):
     def test_date_formats_and_weekday(self):
         html = ('<p>2026-12-10, 2026년 12월 18일 금요일, Dec 10, 2026 (Thu), 12월 31일, '
                 '2026.09.08, 회의 14:30, 88.5%, 2026년</p>')
-        out, _, _ = self.run_tool(html, '--shift-dates', '--date-shift-range', '10:10', '--level', '1')
+        out, _, _ = self.run_tool(html, '--shift-dates', '--date-shift-range', '10:10', '--no-keep-weekday',
+                                  '--level', '1')
         self.assertEqual(out, '<p>2026-12-20, 2026년 12월 28일 월요일, Dec 20, 2026 (Sun), 1월 10일, '
                               '2026.09.18, 회의 14:30, 88.5%, 2026년</p>')
 
@@ -316,7 +317,7 @@ class TestDatesNumbers(Base):
 
     def test_key_reproducible_and_seed_warning(self):
         html = '<p>2026-12-10 홍길동 42개</p>'
-        common = ['--sample', '--people', '홍길동', '--level', '1']
+        common = ['--people', '홍길동', '--level', '1']
         a = self.run_tool(html, *common, '--key', 'k', '--seed', '1', out='a.html')[0]
         b = self.run_tool(html, *common, '--key', 'k', '--seed', '2', out='b.html')[0]
         c = self.run_tool(html, *common, '--key', 'other', out='c.html')[0]
@@ -352,7 +353,8 @@ class TestPseudonyms(Base):
 
     def test_text_keep_changes_only_names(self):
         html = '<p title="홍길동">홍길동이 2026-12-10에 쓴 글. abc 123</p>'
-        out, _, _ = self.run_tool(html, '--people', '홍길동', '--level', '1', '--key', 'k')
+        out, _, _ = self.run_tool(html, '--people', '홍길동', '--level', '1', '--key', 'k',
+                                  '--numbers', 'keep', '--no-shift-dates')
         self.assertEqual(len(out), len(html))
         diff = [i for i, (x, y) in enumerate(zip(html, out)) if x != y]
         name_pos = [m.start() + k for m in re.finditer('홍길동', html) for k in range(3)]
@@ -398,7 +400,8 @@ class TestDetect(Base):
     INVALID = ['991332-1234567', '1234-5678-9012-3456', '123-45-67890', '20261210123456']
 
     def test_detect_all_replaces_valid_only(self):
-        out, report, code = self.run_tool(self.HTML, '--detect', 'all', '--level', '1', '--key', 'k')
+        out, report, code = self.run_tool(self.HTML, '--detect', 'all', '--level', '1', '--key', 'k',
+                                          '--numbers', 'keep', '--no-shift-dates')
         self.assertEqual(code, 0)
         for v in self.VALID:
             self.assertNotIn(v, out)
@@ -427,7 +430,7 @@ class TestDetect(Base):
         html = self.HTML + '<script>var o="gd.hong@example.co.kr";</script>'
         mapping = self.tmp / 'm.json'
         out, report, code = self.run_tool(html, '--detect', 'email,phone', '--level', '1',
-                                          '--mapping-out', str(mapping))
+                                          '--numbers', 'keep', '--no-shift-dates', '--mapping-out', str(mapping))
         self.assertEqual(code, 1)                    # <script> 안에 남은 값이 있으면 1
         self.assertIn('1종이 결과에 남음', report)
         data = json.loads(mapping.read_text(encoding='utf-8'))
@@ -486,6 +489,14 @@ class TestParticles(Base):
 
 
 class TestLevels(Base):
+    def test_level1_defaults_warn_when_little_changes(self):
+        _, report, _ = self.run_tool('<p>내용만 있는 문서</p>', '--level', '1')
+        self.assertIn('1단계에서 바뀐 곳이 없다', report)
+        out, report, _ = self.run_tool('<p>회의 2026-12-10, 참석 12명</p>', '--level', '1', out='b.html')
+        self.assertIn('이름은 하나도 바뀌지 않았다', report)
+        self.assertNotIn('2026-12-10', out)
+        self.assertNotIn('12명', out)
+
     def test_level1_only_options_rejected_elsewhere(self):
         for lv in ('2', '3'):
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()), \
@@ -500,8 +511,12 @@ class TestLevels(Base):
         l1, _, _ = self.run_tool(html, '--level', '1', '--people', '홍길동', '--key', 'k', out='1.html')
         l2, _, _ = self.run_tool(html, '--level', '2', '--seed', '1', out='2.html')
         l3, _, _ = self.run_tool(html, '--level', '3', '--seed', '1', out='3.html')
-        self.assertRegex(l1, r'^<p>담당 [가-힣]{3}\([a-z]{2}\.[a-z]{4}@[a-z]{7}\.[a-z]{2}\.kr\)이 '
-                             r'2026-12-10에 42건을 검토했다\.</p>$')
+        m = re.fullmatch(r'<p>담당 [가-힣]{3}\([a-z]{2}\.[a-z]{4}@[a-z]{7}\.[a-z]{2}\.kr\)이 '
+                         r'(\d{4}-\d\d-\d\d)에 (\d\d)건을 검토했다\.</p>', l1)
+        self.assertIsNotNone(m, l1)                  # 1단계 기본값: 날짜를 옮기고 숫자를 바꾼다
+        self.assertNotEqual(m.group(1), '2026-12-10')
+        self.assertNotEqual(m.group(2), '42')
+        self.assertNotIn('홍길동', l1)
         for out in (l2, l3):
             self.assertEqual(shape(out), shape(html))
             self.assertNotIn('검토했다', out)
