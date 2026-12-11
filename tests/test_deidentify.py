@@ -1,0 +1,321 @@
+"""deidentify_html.py 자동 테스트(표준 라이브러리 unittest).
+
+실행: python -m unittest discover -s tests -v
+"""
+import base64
+import contextlib
+import datetime
+import importlib.util
+import io
+import json
+import re
+import struct
+import tempfile
+import unittest
+import zlib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+_spec = importlib.util.spec_from_file_location('deidentify_html', ROOT / 'deidentify_html.py')
+D = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(D)
+
+TEXT_ATTR_RE = re.compile(r'\s(title|alt|aria-label|content|value|placeholder|href|action)="[^"]*"')
+
+try:
+    import faker  # noqa: F401
+    HAS_FAKER = True
+except ImportError:
+    HAS_FAKER = False
+
+
+def tags(s):
+    """치환 대상 속성 값을 뺀 태그 목록(구조 비교용)."""
+    s = re.sub(r'<!--.*?-->', '', s, flags=re.S)      # 주석은 치환 대상이므로 제외
+    return [TEXT_ATTR_RE.sub('', t) for t in re.findall(r'<[^>]*>', s)]
+
+
+def png(w, h):
+    def chunk(t, d):
+        return struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d))
+    raw = b''.join(b'\x00' + b'\xff\x00\x00' * w for _ in range(h))
+    data = (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0))
+            + chunk(b'IDAT', zlib.compress(raw)) + chunk(b'IEND', b''))
+    return base64.b64encode(data).decode()
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._tmp.name)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def run_tool(self, html, *args, name='in.html', encoding='utf-8', out='out.html'):
+        src = self.tmp / name
+        src.write_bytes(html.encode(encoding))
+        dst = self.tmp / out
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            code = D.main([str(src), '-o', str(dst), *args])
+        text = dst.read_bytes().decode(encoding) if dst.exists() else None
+        return text, buf.getvalue(), code
+
+
+class TestLayout(Base):
+    HTML = ('<!DOCTYPE html><html><head><meta charset="utf-8"><title>홍길동 보고서</title>'
+            '<meta name="author" content="홍길동"><meta name="viewport" content="width=device-width">'
+            '<style>.a::after{content:"옆으로"}</style></head><body>'
+            '<h1 class="x" title="담당 홍길동" data-x="a>b">홍길동 님의 결과 &amp; 요약</h1>'
+            '<p>숫자 참조 &#54861;&#44600;&#46041; 와 &nbsp; 엔티티'
+            '<p>닫는 태그 없는 문단 <b>굵게</b>'
+            '<nav class="menu"><a href="#a">메뉴 하나</a></nav>'
+            '<button>인쇄</button><input type="text" value="홍길동"><input type="hidden" value="secret">'
+            '<svg><text x="0" y="10">그림 글자 홍길동</text></svg>'
+            '<textarea>메모 홍길동</textarea><script>var t="스크립트 문구";</script>'
+            '<!-- 작성자 홍길동 --></body></html>')
+
+    def test_structure_and_length_preserved(self):
+        out, _, code = self.run_tool(self.HTML, '--seed', '1')
+        self.assertEqual(code, 0)
+        self.assertEqual(len(out), len(self.HTML))
+        self.assertEqual(tags(out), tags(self.HTML))
+        self.assertNotIn('홍길동', out)
+        # 공백·문장 부호 위치가 같다
+        mask = lambda s: re.sub(r'\w', 'w', s)
+        self.assertEqual(mask(out), mask(self.HTML))
+
+    def test_entities_and_attributes(self):
+        out, _, _ = self.run_tool(self.HTML, '--seed', '1')
+        self.assertIn('&amp;', out)
+        self.assertIn('&nbsp;', out)
+        self.assertNotIn('&#54861;', out)
+        self.assertRegex(out, r'(&#\d+;){3}')
+        self.assertIn('data-x="a>b"', out)
+        self.assertIn('content="width=device-width"', out)
+        self.assertIn('type="hidden" value="secret"', out)
+        self.assertNotIn('content="홍길동"', out)
+
+    def test_script_and_style_untouched(self):
+        out, report, _ = self.run_tool(self.HTML, '--seed', '1')
+        self.assertIn('<script>var t="스크립트 문구";</script>', out)
+        self.assertIn('content:"옆으로"', out)
+        self.assertIn('<script>/<style>', report)
+
+    def test_keep_selector_with_unclosed_paragraph(self):
+        out, _, _ = self.run_tool(self.HTML, '--seed', '1', '--keep', 'button,nav.menu')
+        self.assertIn('<button>인쇄</button>', out)
+        self.assertIn('메뉴 하나', out)
+        self.assertNotIn('닫는 태그 없는 문단', out)
+
+    def test_keep_words_and_only_terms(self):
+        out, _, _ = self.run_tool('<p>요약 홍길동 근거</p>', '--seed', '1', '--keep-words', '요약,근거')
+        self.assertTrue(out.startswith('<p>요약 ') and out.endswith(' 근거</p>'))
+        self.assertNotIn('홍길동', out)
+        out, _, _ = self.run_tool('<p>홍길동 보고, 홍길동 확인</p>', '--only-terms', '홍길동')
+        fake = re.match(r'<p>(\S+) 보고, (\S+) 확인</p>', out)
+        self.assertIsNotNone(fake)
+        self.assertEqual(fake.group(1), fake.group(2))
+        self.assertNotEqual(fake.group(1), '홍길동')
+
+    def test_comments_modes(self):
+        html = '<p>본문</p><!-- 작성자 홍길동 -->'
+        self.assertNotIn('<!--', self.run_tool(html, '--comments', 'remove')[0])
+        self.assertIn('<!-- 작성자 홍길동 -->', self.run_tool(html, '--comments', 'keep')[0])
+        self.assertNotIn('홍길동', self.run_tool(html)[0])
+
+    def test_mask_mode(self):
+        out, _, _ = self.run_tool('<p>홍길동 abc ABC 123</p>', '--mode', 'mask', '--keep-classes', 'digit')
+        self.assertEqual(out, '<p>가가가 xxx XXX 123</p>')
+
+    def test_latin_width_groups(self):
+        src = '<p>Lorem ipsum milling willow ITEM</p>'
+        out, _, _ = self.run_tool(src, '--seed', '3')
+        for a, b in zip(src, out):
+            if a.isascii() and a.isalpha() and a not in '<>p/':
+                self.assertEqual(D.LATIN_GROUP[a], D.LATIN_GROUP[b], (a, b))
+
+
+class TestIO(Base):
+    def test_check_exit_code(self):
+        _, report, code = self.run_tool('<p>김철수</p>', '--only-terms', '박영희', '--check', '김철수')
+        self.assertEqual(code, 1)
+        self.assertIn('"김철수" 1회 남음', report)
+
+    def test_same_path_guard(self):
+        src = self.tmp / 'a.html'
+        src.write_text('<p>홍길동</p>', encoding='utf-8')
+        with contextlib.redirect_stdout(io.StringIO()):
+            code = D.main([str(src), '-o', str(src)])
+        self.assertEqual(code, 1)
+        self.assertEqual(src.read_text(encoding='utf-8'), '<p>홍길동</p>')
+
+    def test_cp949_roundtrip(self):
+        html = '<html><head><meta charset="euc-kr"></head><body><p>한글 문서 홍길동</p></body></html>'
+        out, report, _ = self.run_tool(html, encoding='cp949')
+        self.assertIn('euc-kr', report)
+        self.assertIn('<meta charset="euc-kr">', out)
+        self.assertNotIn('홍길동', out)
+
+    def test_batch_folder_anon_names(self):
+        folder = self.tmp / 'docs' / 'sub'
+        folder.mkdir(parents=True)
+        (folder / '홍길동_보고서.html').write_text('<p>가나다</p>', encoding='utf-8')
+        (self.tmp / 'docs' / 'b.html').write_text('<p>라마바</p>', encoding='utf-8')
+        out_dir = self.tmp / 'out'
+        with contextlib.redirect_stdout(io.StringIO()):
+            code = D.main([str(self.tmp / 'docs'), '-r', '-o', str(out_dir), '--anon-names'])
+        self.assertEqual(code, 0)
+        self.assertEqual(sorted(p.name for p in out_dir.iterdir()), ['deid_001.html', 'deid_002.html'])
+
+    def test_images_placeholder_keeps_size(self):
+        html = f'<img alt="사진" src="data:image/png;base64,{png(37, 23)}">'
+        out, _, _ = self.run_tool(html, '--images', 'placeholder')
+        data = re.search(r'svg\+xml;base64,([^"]+)', out).group(1)
+        svg = base64.b64decode(data).decode()
+        self.assertIn('width="37" height="23"', svg)
+
+    def test_seed_not_printed(self):
+        _, report, _ = self.run_tool('<p>홍길동</p>', '--seed', '123456')
+        self.assertNotIn('123456', report)
+        self.assertNotIn('시드', report)
+
+
+class TestUrls(Base):
+    HTML = ('<link href="css/site.css"><img src="photo.jpg"><a href="#sec">안</a>'
+            '<a href="https://intranet.example.com/user/hong?id=42">밖</a>'
+            '<a href="mailto:gdhong@example.com">메일</a><a href="javascript:void(0)">버튼</a>')
+
+    def test_nav_urls_scrambled_resources_kept(self):
+        out, report, _ = self.run_tool(self.HTML, '--seed', '2')
+        self.assertIn('href="css/site.css"', out)
+        self.assertIn('src="photo.jpg"', out)
+        self.assertIn('href="#sec"', out)
+        self.assertIn('href="javascript:void(0)"', out)
+        self.assertNotIn('hong', out)
+        self.assertRegex(out, r'href="https://[a-z]+\.[a-z]+\.[a-z]+/[a-z]+/[a-z]+\?[a-z]+=\d\d"')
+        self.assertRegex(out, r'href="mailto:[a-z]+@[a-z]+\.[a-z]+"')
+        self.assertIn('외부 자원 주소', report)
+
+    def test_urls_keep(self):
+        out, _, _ = self.run_tool(self.HTML, '--urls', 'keep')
+        self.assertIn('https://intranet.example.com/user/hong?id=42', out)
+
+
+class TestDatesNumbers(Base):
+    def test_date_formats_and_weekday(self):
+        html = ('<p>2026-12-10, 2026년 12월 18일 금요일, Dec 10, 2026 (Thu), 12월 31일, '
+                '2026.09.08, 회의 14:30, 88.5%, 2026년</p>')
+        out, _, _ = self.run_tool(html, '--shift-dates', '--date-shift-range', '10:10', '--text', 'keep')
+        self.assertEqual(out, '<p>2026-12-20, 2026년 12월 28일 월요일, Dec 20, 2026 (Sun), 1월 10일, '
+                              '2026.09.18, 회의 14:30, 88.5%, 2026년</p>')
+
+    def test_keep_weekday(self):
+        html = '<p>2026-12-10 (목)</p>'
+        out, _, _ = self.run_tool(html, '--shift-dates', '--keep-weekday', '--text', 'keep')
+        m = re.search(r'(\d{4})-(\d\d)-(\d\d) \((.)\)', out)
+        d = datetime.date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+        self.assertEqual(d.weekday(), 3)
+        self.assertEqual(m.group(4), '목')
+        self.assertNotEqual(d, datetime.date(2026, 12, 10))
+
+    def test_md_dates_vs_fractions(self):
+        html = '<p>보고 2026-12-03, 일정 12/10, 진행 42/49, 완료 42개, 만점 4/4</p>'
+        out, _, _ = self.run_tool(html, '--shift-dates', '--date-shift-range', '7:7', '--md-dates',
+                                  '--numbers', 'consistent', '--text', 'keep', '--key', 'k')
+        self.assertIn('일정 12/17', out)
+        m = re.search(r'진행 (\d+)/(\d+), 완료 (\d+)개, 만점 (\d+)/(\d+)', out)
+        self.assertEqual(m.group(1), m.group(3))          # 같은 숫자 → 같은 가짜 숫자
+        self.assertEqual(m.group(4), m.group(5))
+        self.assertEqual(len(m.group(1)), 2)
+
+    def test_consistent_number_format(self):
+        html = '<p>금액 1,234,500원, 번호 007호, 소수 3.18, 시각 09:30, 비율 85.71%, 코드 V12, R-41</p>'
+        out, _, _ = self.run_tool(html, '--numbers', 'consistent', '--text', 'keep', '--key', 'k')
+        self.assertRegex(out, r'금액 \d,\d{3},\d{3}원')
+        self.assertRegex(out, r'번호 0\d\d호')
+        self.assertRegex(out, r'소수 \d\.\d\d,')
+        self.assertIn('시각 09:30', out)
+        self.assertIn('비율 85.71%', out)
+        self.assertIn('코드 V12, R-41', out)             # --text keep: 영문 붙은 번호는 일반 치환(유지)
+        self.assertNotIn('1,234,500', out)
+
+    def test_key_reproducible_and_seed_warning(self):
+        html = '<p>2026-12-10 홍길동 42개</p>'
+        common = ['--sample', '--people', '홍길동', '--text', 'keep']
+        a = self.run_tool(html, *common, '--key', 'k', '--seed', '1', out='a.html')[0]
+        b = self.run_tool(html, *common, '--key', 'k', '--seed', '2', out='b.html')[0]
+        c = self.run_tool(html, *common, '--key', 'other', out='c.html')[0]
+        self.assertEqual(a, b)
+        self.assertNotEqual(a, c)
+        _, report, _ = self.run_tool(html, *common, '--seed', '5')
+        self.assertIn('경고: --key 없이 --seed', report)
+
+    def test_shift_range_validation(self):
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit):
+            self.run_tool('<p>2026-12-10</p>', '--shift-dates', '--date-shift-range', '1:3')
+
+
+class TestPseudonyms(Base):
+    def test_names_orgs_and_variants(self):
+        html = ('<p>홍길동님, 길동 씨, 주식회사 한빛전자, 한빛전자, (주)미래, 미래 사업, '
+                'Jane Doe, Jane</p>')
+        out, report, code = self.run_tool(
+            html, '--people', '홍길동,Jane Doe', '--orgs', '주식회사 한빛전자,(주)미래', '--text', 'keep', '--key', 'k')
+        self.assertEqual(code, 0)
+        self.assertNotIn('홍길동', out)
+        self.assertNotIn('한빛전자', out)
+        self.assertNotIn('Jane Doe', out)
+        self.assertIn('길동 씨', out)          # 이름 일부는 기본으로 바꾸지 않는다
+        self.assertIn('미래 사업', out)        # 두 글자 줄임형은 바꾸지 않는다
+        self.assertIn(', Jane</p>', out)
+        self.assertRegex(out, r'<p>[가-힣]{3}님, ')
+        self.assertRegex(out, r'주식회사 [가-힣]{2}전자, [가-힣]{2}전자, \(주\)[가-힣]{2}, ')
+        out2, _, _ = self.run_tool(html, '--people', '홍길동,Jane Doe', '--name-variants', '--text', 'keep',
+                                   '--key', 'k', out='v.html')
+        self.assertNotIn('길동 씨', out2)
+        self.assertNotIn(', Jane</p>', out2)
+
+    def test_text_keep_changes_only_names(self):
+        html = '<p title="홍길동">홍길동이 2026-12-10에 쓴 글. abc 123</p>'
+        out, _, _ = self.run_tool(html, '--people', '홍길동', '--text', 'keep', '--key', 'k')
+        self.assertEqual(len(out), len(html))
+        diff = [i for i, (x, y) in enumerate(zip(html, out)) if x != y]
+        name_pos = [m.start() + k for m in re.finditer('홍길동', html) for k in range(3)]
+        self.assertTrue(set(diff) <= set(name_pos))
+
+    def test_mapping_and_restore_roundtrip(self):
+        html = '<p>홍길동과 주식회사 한빛전자</p>'
+        mapping = self.tmp / 'map.json'
+        out, _, _ = self.run_tool(html, '--people', '홍길동', '--orgs', '주식회사 한빛전자', '--text', 'keep',
+                                  '--mapping-out', str(mapping))
+        data = json.loads(mapping.read_text(encoding='utf-8'))
+        fake_person = data['people']['홍길동']
+        fake_org = data['orgs']['주식회사 한빛전자']
+        self.assertIn(fake_person, out)
+        answer = self.tmp / 'answer.txt'
+        answer.write_text(f'{fake_person} 님은 {fake_org}와 계약한다.', encoding='utf-8')
+        with contextlib.redirect_stdout(io.StringIO()):
+            D.main([str(answer), '--restore', str(mapping)])
+        restored = (self.tmp / 'answer_restored.txt').read_text(encoding='utf-8')
+        self.assertEqual(restored, '홍길동 님은 주식회사 한빛전자와 계약한다.')
+
+    def test_text_keep_requires_target(self):
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()), \
+                self.assertRaises(SystemExit):
+            self.run_tool('<p>본문</p>', '--text', 'keep')
+
+    @unittest.skipUnless(HAS_FAKER, 'Faker 가 설치되어 있지 않다')
+    def test_faker_path(self):
+        p = D.Pseudonymizer(1, key='k', people=['홍길동', '남궁민수', 'Jane Doe'])
+        self.assertTrue(p.faker)
+        self.assertRegex(p.mapping['홍길동'], r'^[가-힣]{3}$')
+        self.assertRegex(p.mapping['남궁민수'], r'^[가-힣]{4}$')
+        self.assertRegex(p.mapping['Jane Doe'], r'^[A-Za-z\'.-]+ [A-Za-z\'.-]+$')
+        q = D.Pseudonymizer(2, key='k', people=['홍길동'])
+        self.assertEqual(p.mapping['홍길동'], q.mapping['홍길동'])
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -11,7 +11,9 @@
   영문은 좁은 글자(i, l, t 등), 보통 글자, 넓은 글자(m, w)끼리만 바꿔 비례폭 글꼴의 단어 폭을 유지한다.
 - 치환에 쓰는 글자는 그 문서에서 치환 대상인 글자 중에서 고른다. 문서에 내장된 폰트가
   일부 글자만 담은 서브셋이어도 글자가 깨지지 않고, 원본 인코딩(cp949 등)으로도 저장된다.
-- 태그 구조, class, id, href, style 속성(막대 너비 등)은 바꾸지 않는다.
+- 태그 구조, class, id, style 속성(막대 너비 등), 자원 주소(src, <link href>)는 바꾸지 않는다.
+- 링크 주소(<a href>, <form action> 등)는 scheme 과 #id 이동을 두고 글자를 바꾼다(--urls keep 으로 유지).
+- 견본 변환·가짜 이름은 --key 가 없으면 실행마다 새 비밀 값을 쓴다. 시드는 출력하지 않는다.
 - <script>, <style> 안의 내용은 바꾸지 않는다. 그 안에 남은 글자 수는 보고서에 경고로 표시한다.
 
 치환 대상
@@ -84,6 +86,7 @@ import hmac
 import json
 import os
 import random
+import secrets
 import re
 import struct
 import sys
@@ -104,6 +107,12 @@ META_NAMES = {'author', 'description', 'keywords', 'subject', 'creator', 'publis
               'owner', 'reply-to', 'designer', 'application-name', 'generator', 'dc.creator',
               'dc.title', 'dc.description', 'og:title', 'og:description', 'og:site_name',
               'og:url', 'twitter:title', 'twitter:description', 'twitter:creator', 'twitter:site'}
+# 화면에 보이지 않지만 사람·조직 정보가 들어가기 쉬운 이동용 주소(기본: 치환)
+NAV_URL_ATTRS = {('a', 'href'), ('area', 'href'), ('form', 'action'), ('button', 'formaction'),
+                 ('input', 'formaction'), ('blockquote', 'cite'), ('q', 'cite'), ('del', 'cite'), ('ins', 'cite')}
+# 바꾸면 화면이 깨지는 자원 주소(바꾸지 않고 개수만 보고)
+RESOURCE_URL_ATTRS = {'src', 'srcset', 'poster', 'data', 'background'}
+URL_SCHEME_RE = re.compile(r'^\s*[a-zA-Z][a-zA-Z0-9+.-]*:(?://)?')
 INPUT_TEXT_TYPES = {'', 'text', 'search', 'email', 'tel', 'url', 'button', 'submit', 'reset'}
 
 # 문서에 쓰인 글자가 너무 적을 때 보충하는 글자(KS X 1001 범위의 흔한 음절)
@@ -331,7 +340,8 @@ class DateNumberTransformer:
     """날짜를 같은 날수만큼 옮기고 숫자를 일관되게 바꾼다(견본용 변환).
 
     매개변수는 문서 묶음 전체에서 한 번 정한다. 같은 --key 를 주면 실행할 때마다,
-    문서마다 같은 이동 날수와 같은 숫자 대응을 쓴다. 키가 없으면 시드로 정한다.
+    문서마다 같은 이동 날수와 같은 숫자 대응을 쓴다. 키가 없으면 실행마다 새 비밀 값을 만들어 쓴다
+    (--seed 만 준 경우에는 시드로 정한다).
     """
 
     def __init__(self, seed, key=None, shift_dates=False, shift_range=(-365, 365), keep_weekday=False,
@@ -578,7 +588,7 @@ def _latin_name(s):
 class Pseudonymizer:
     """사람 이름·조직명 목록을 같은 글자 수의 그럴듯한 가짜 이름으로 바꾼다.
 
-    가짜 이름은 비밀 키(없으면 시드)와 원래 이름으로 정하므로, 같은 키면 문서와 실행이 달라도 같다.
+    가짜 이름은 비밀 키와 원래 이름으로 정하므로, 같은 키면 문서와 실행이 달라도 같다.
     Faker 가 설치되어 있으면 사람 이름에 쓰고, 없으면 내장 목록을 쓴다.
     """
 
@@ -821,7 +831,8 @@ class Stats:
         self.comments = 0
         self.images = 0
         self.images_unknown = 0
-        self.external_images = 0
+        self.external_resources = 0
+        self.urls = 0
         self.raw_letters = 0
         self.kept_regions = 0
 
@@ -838,6 +849,19 @@ def rewrite_tag(m, sc, opts, stats):
         an = am.group('name').lower()
         if val is None:
             return am.group(0)
+        q = val[0] if val[0] in '"\'' else ''
+        inner = val[1:-1] if q else val
+        if (name, an) in NAV_URL_ATTRS:
+            if opts.urls == 'keep':
+                return am.group(0)
+            new = scramble_url(inner, sc)
+            if new != inner:
+                stats.urls += 1
+            return am.group('pre') + am.group('name') + am.group('eq') + q + new + q
+        if an in RESOURCE_URL_ATTRS or (name == 'link' and an == 'href'):
+            if _is_external_url(inner) and not sc.collecting:
+                stats.external_resources += 1
+            return am.group(0)
         if not (an in opts.attrs or (meta_text and an == 'content') or (input_value and an == 'value')):
             return am.group(0)
         q = val[0] if val[0] in '"\'' else ''
@@ -848,6 +872,20 @@ def rewrite_tag(m, sc, opts, stats):
         return am.group('pre') + am.group('name') + am.group('eq') + q + new + q
 
     return '<' + m.group(2) + ATTR_RE.sub(fix, attrs) + '>'
+
+
+def _is_external_url(u):
+    u = u.strip().lower()
+    return bool(u) and not u.startswith(('#', 'data:', 'javascript:', 'about:'))
+
+
+def scramble_url(u, sc):
+    """이동용 주소에서 scheme(https://, mailto:)과 문서 안 이동(#id)은 두고 나머지 글자를 바꾼다."""
+    if not _is_external_url(u):
+        return u
+    m = URL_SCHEME_RE.match(u)
+    head = m.group(0) if m else ''
+    return head + sc.text(u[len(head):])
 
 
 def transform(s, sc, opts, stats):
@@ -923,8 +961,6 @@ def transform(s, sc, opts, stats):
             stats.kept_regions += 1
         out.append(m.group(0) if keep_this else rewrite_tag(m, sc, opts, stats))
 
-        if name == 'img' and not (_attr_value(attrs, 'src') or 'data:').startswith('data:'):
-            stats.external_images += 1
 
         if name in RAW_KEEP or name in RCDATA:
             close = re.compile(r'</%s[\s/>]' % re.escape(name), re.I).search(s, pos)
@@ -1126,8 +1162,11 @@ def process(src, dst, args, seed, dn=None, ps=None):
             warnings.append(f'내장 이미지 {n_img}개를 바꾸지 않았다. 그림 안에 글자가 있으면 --images placeholder 를 쓴다.')
     if stats.images_unknown:
         warnings.append(f'크기를 읽지 못한 이미지 {stats.images_unknown}개는 300x150 그림으로 바꿨다.')
-    if stats.external_images:
-        warnings.append(f'외부 파일을 가리키는 <img> {stats.external_images}개는 바꾸지 않았다.')
+    if stats.external_resources:
+        warnings.append(f'외부 자원 주소(src, <link href> 등) {stats.external_resources}개는 화면이 깨지지 않도록 '
+                        '바꾸지 않았다. 주소에 이름 등이 들어 있으면 따로 확인한다.')
+    if stats.urls:
+        warnings.append(f'링크 주소(<a href> 등) {stats.urls}개의 글자를 바꿨다(링크는 동작하지 않음, --urls keep 으로 유지).')
     if stats.raw_letters:
         warnings.append(f'<script>/<style> 안의 비ASCII 글자 {stats.raw_letters}자는 바꾸지 않았다(UI 문구, CSS content 등).')
 
@@ -1141,10 +1180,10 @@ def process(src, dst, args, seed, dn=None, ps=None):
         dst.write_bytes(result.encode(enc, errors='xmlcharrefreplace'))
 
     print(f'\n[{src.name}] -> {dst if not args.dry_run else "(dry-run, 저장 안 함)"}')
-    print(f'  인코딩 {enc}, 시드 {seed}, 치환한 글자 {sc.changed:,}자, 속성 {stats.attrs}개, '
+    print(f'  인코딩 {enc}, 치환한 글자 {sc.changed:,}자, 속성 {stats.attrs}개, '
           f'주석 {stats.comments}개, 이미지 {stats.images}개, 유지 영역 {stats.kept_regions}개')
     if len(result) != len(html):
-        print(f'  문서 길이 {len(html):,} -> {len(result):,}자(이미지·주석 처리로 달라짐)')
+        print(f'  문서 길이 {len(html):,} -> {len(result):,}자(이미지·주석·날짜 처리로 달라짐)')
     for w in warnings:
         print('  경고:', w)
     for term, cnt in checks:
@@ -1177,6 +1216,8 @@ def main(argv=None):
     ap.add_argument('--keep-classes', default='', metavar='CLASSES',
                     help='치환하지 않을 문자 분류: hangul, latin, digit, cjk, kana, other. 예: "digit,latin"')
     ap.add_argument('--attrs', default=DEFAULT_ATTRS, help='치환할 속성 이름 목록')
+    ap.add_argument('--urls', choices=('scramble', 'keep'), default='scramble',
+                    help='링크 주소(<a href>, <form action> 등) 처리. scramble: scheme과 #id 이동은 두고 글자를 바꿈(기본)')
     ap.add_argument('--comments', choices=('scramble', 'remove', 'keep'), default='scramble',
                     help='HTML 주석 처리(기본: scramble)')
     g = ap.add_argument_group('견본 변환(날짜·숫자)',
@@ -1238,13 +1279,23 @@ def main(argv=None):
         args.shift_dates = args.keep_weekday = True
         if args.numbers == 'random':
             args.numbers = 'consistent'
+    # 견본 변환·가짜 이름은 원래 값으로 가짜 값을 계산한다. 키가 없으면 이번 실행에서만 쓰는 비밀 값을
+    # 만들어 쓰고 출력하지 않는다. --seed 로만 고정하면 시드를 아는 사람이 결과를 되짚을 수 있다.
+    derived = args.shift_dates or args.numbers != 'random' or args.people or args.orgs
+    key = args.key
+    if derived and key is None:
+        if args.seed is None:
+            key = secrets.token_hex(32)
+        else:
+            print('경고: --key 없이 --seed 로 견본 변환·가짜 이름을 고정했다. 시드를 아는 사람은 같은 시드로 '
+                  '원래 날짜·숫자·이름을 되짚을 수 있으므로, 재현이 필요하면 추측하기 어려운 --key 를 쓴다.')
     try:
         lo, hi = (int(x) for x in args.date_shift_range.split(':'))
     except ValueError:
         ap.error('--date-shift-range 는 LO:HI 형식의 정수여야 한다. 예: -365:365')
-    dn = DateNumberTransformer(base_seed, args.key, args.shift_dates, (min(lo, hi), max(lo, hi)),
+    dn = DateNumberTransformer(base_seed, key, args.shift_dates, (min(lo, hi), max(lo, hi)),
                                args.keep_weekday, args.md_dates, args.numbers)
-    ps = Pseudonymizer(base_seed, args.key, args.people, args.orgs, args.name_variants) \
+    ps = Pseudonymizer(base_seed, key, args.people, args.orgs, args.name_variants) \
         if (args.people or args.orgs) else None
     if args.text == 'keep' and not (ps or dn.active or args.only_terms):
         ap.error('--text keep 은 --people/--orgs, 견본 변환, --only-terms 중 하나와 함께 써야 한다.')

@@ -9,7 +9,8 @@ Python 3.9 이상에서 표준 라이브러리만으로 동작한다.
   공백과 문장 부호는 유지하므로 글자 수, 줄바꿈, 표 모양이 원본과 같다.
 - 바꿀 글자는 원본 문서에 쓰인 글자 중에서 고른다. 내장 폰트가 서브셋이어도 글자가 깨지지 않는다.
 - 본문, `<title>`, `title`·`alt`·`aria-label` 등의 속성, 작성자 메타 정보, HTML 주석을 바꾼다.
-- 태그 구조, class, id, style, `<script>`, `<style>`은 바꾸지 않는다.
+- 링크 주소(`<a href>`, `<form action>` 등)는 scheme(`https://`, `mailto:`)과 문서 안 이동(`#id`)을 두고 글자를 바꾼다(`--urls keep`으로 유지).
+- 태그 구조, class, id, style, `<script>`, `<style>`, 자원 주소(`src`, `<link href>`)는 바꾸지 않는다.
 
 ## 사용법
 
@@ -64,12 +65,28 @@ python deidentify_html.py 답변.txt --restore map.json   # AI 답변의 가짜 
 - `--name-variants`는 성을 뺀 이름, 영문 이름·성 각각도 바꾼다. 흔한 낱말과 겹칠 수 있어 기본으로 꺼 둔다.
 - 대응표는 원래 이름을 되찾는 열쇠이므로 공유하지 않는다. 목록에 없는 이름은 찾지 못한다.
 
+### 키와 시드
+
+- 견본 변환과 가짜 이름은 원래 값으로 가짜 값을 계산한다. `--key`가 없으면 실행마다 새 비밀 값을 만들어 쓰고 출력하지 않는다.
+- 여러 문서·여러 실행에서 같은 결과가 필요하면 추측하기 어려운 `--key`를 쓴다. `--seed`만으로 고정하면 시드를 아는 사람이 결과를 되짚을 수 있어 경고가 출력된다.
+- 시드는 실행 결과에 출력하지 않는다.
+
 ## 한계
 
+- 자원 주소(`src`, `<link href>`)는 바꾸지 않는다. 개수는 실행 결과에 경고로 표시된다.
 - `<script>`가 실행 중에 넣는 글자와 CSS `content` 글자는 바꾸지 않는다. 남은 글자 수는 실행 결과에 경고로 표시된다.
 - 그림 안의 글자는 읽지 못한다. 필요하면 `--images placeholder`를 쓴다.
 - 태국어·힌디어처럼 모음 기호가 따로 붙는 문자는 기호가 바뀌지 않아 표시가 어색해질 수 있다.
 - charset 선언이 없는 Shift_JIS·GB2312·Big5 문서는 `--encoding`을 지정해야 한다.
+
+## 테스트
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+표준 라이브러리 `unittest`만 사용한다. Faker 관련 테스트는 Faker가 설치되어 있을 때만 실행된다.
+GitHub Actions에서 Windows·macOS·Linux와 Python 3.9·3.13, Faker 설치 환경으로 실행한다.
 
 ## 라이선스
 
