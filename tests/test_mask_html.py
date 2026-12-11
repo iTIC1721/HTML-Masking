@@ -1,4 +1,4 @@
-"""deidentify_html.py 자동 테스트(표준 라이브러리 unittest).
+"""mask_html.py 자동 테스트(표준 라이브러리 unittest).
 
 실행: python -m unittest discover -s tests -v
 """
@@ -17,7 +17,7 @@ import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-_spec = importlib.util.spec_from_file_location('deidentify_html', ROOT / 'deidentify_html.py')
+_spec = importlib.util.spec_from_file_location('mask_html', ROOT / 'mask_html.py')
 D = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(D)
 
@@ -211,7 +211,7 @@ class TestLorem(Base):
 
 class TestModes(Base):
     def test_mask_mode(self):
-        out, _, _ = self.run_tool('<p>홍길동 abc ABC 123</p>', '--level', '3', '--mask')
+        out, _, _ = self.run_tool('<p>홍길동 abc ABC 123</p>', '--level', '3', '--repeat')
         self.assertEqual(out, '<p>가가가 xxx XXX 000</p>')
 
     def test_scramble_latin_width_groups(self):
@@ -252,7 +252,7 @@ class TestIO(Base):
         with contextlib.redirect_stdout(io.StringIO()):
             code = D.main([str(self.tmp / 'docs'), '-r', '-o', str(out_dir), '--anon-names'])
         self.assertEqual(code, 0)
-        self.assertEqual(sorted(p.name for p in out_dir.iterdir()), ['deid_001.html', 'deid_002.html'])
+        self.assertEqual(sorted(p.name for p in out_dir.iterdir()), ['masked_001.html', 'masked_002.html'])
 
     def test_images_placeholder_by_default(self):
         html = f'<img alt="사진" src="data:image/png;base64,{png(37, 23)}">'
@@ -518,7 +518,7 @@ class TestLevels(Base):
                 self.run_tool('<p>홍길동</p>', '--level', lv, '--people', '홍길동')
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()), \
                 self.assertRaises(SystemExit):
-            self.run_tool('<p>홍길동</p>', '--mask')
+            self.run_tool('<p>홍길동</p>', '--repeat')
 
     def test_three_levels_on_same_text(self):
         html = '<p>담당 홍길동(gd.hong@example.co.kr)이 2026-12-10에 42건을 검토했다.</p>'

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""HTML 문서의 레이아웃은 그대로 두고 내용을 바꾸는 비식별화 도구.
+"""HTML 문서의 레이아웃은 그대로 두고 내용을 바꾸는 마스킹 도구.
 
   --level 1  원문은 두고 이름·개인정보·날짜·숫자만 같은 형식의 가짜 값으로 바꾼다.
   --level 2  원문과 무관한 자연스러운 채움 글로 바꾼다(기본).
   --level 3  글자 단위로 무작위 글자로 바꾼다.
 
-Python 3.10 이상, 표준 라이브러리만 사용한다. 사용법은 python deidentify_html.py --help 로 본다.
-자세한 설명: https://github.com/iTIC1721/Deidentify-HTML
+Python 3.10 이상, 표준 라이브러리만 사용한다. 사용법은 python mask_html.py --help 로 본다.
+자세한 설명: https://github.com/iTIC1721/HTML-Masking
 """
 import argparse
 import base64
@@ -1693,7 +1693,7 @@ def output_path(src, index, args, single):
     if args.output and single and Path(args.output).suffix.lower() in ('.html', '.htm'):
         return Path(args.output)
     out_dir = Path(args.output) if args.output else src.parent
-    name = f'deid_{index:03d}{src.suffix}' if args.anon_names else f'{src.stem}{args.suffix}{src.suffix}'
+    name = f'masked_{index:03d}{src.suffix}' if args.anon_names else f'{src.stem}{args.suffix}{src.suffix}'
     return out_dir / name
 
 
@@ -1783,21 +1783,21 @@ def main(argv=None):
     if hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(errors='replace')
     ap = argparse.ArgumentParser(
-        description='HTML 문서 비식별화: 레이아웃은 그대로 두고 단계에 따라 내용을 바꾼다. '
+        description='HTML 마스킹: 레이아웃은 그대로 두고 단계에 따라 내용을 바꾼다. '
                     '1단계는 이름·개인정보·날짜·숫자만, 2단계(기본)는 채움 글로, 3단계는 무작위 글자로 바꾼다.',
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog='목록 인자는 쉼표로 구분하고 "@파일"로 읽을 수 있다. '
-               '자세한 설명: https://github.com/iTIC1721/Deidentify-HTML')
+               '자세한 설명: https://github.com/iTIC1721/HTML-Masking')
     ap.add_argument('inputs', nargs='+', help='HTML 파일 또는 폴더(--restore 일 때는 되돌릴 파일)')
     ap.add_argument('-o', '--output', help='결과 파일(입력이 파일 하나일 때) 또는 결과 폴더')
     ap.add_argument('-r', '--recursive', action='store_true', help='폴더의 하위 폴더까지 처리')
-    ap.add_argument('--suffix', default='_deid', help='결과 파일 이름 뒤에 붙일 말(기본: _deid)')
-    ap.add_argument('--anon-names', action='store_true', help='결과 파일 이름을 deid_001.html 형식으로 바꿈')
+    ap.add_argument('--suffix', default='_masked', help='결과 파일 이름 뒤에 붙일 말(기본: _masked)')
+    ap.add_argument('--anon-names', action='store_true', help='결과 파일 이름을 masked_001.html 형식으로 바꿈')
     ap.add_argument('--level', type=int, choices=(1, 2, 3), default=2,
                     help='1: 원문 유지, 이름·개인정보·날짜·숫자만 가짜 값, 2: 원문과 무관한 채움 글(기본), 3: 글자 단위 무작위')
     ap.add_argument('--style', choices=('formal', 'plain', 'polite'), default='formal',
                     help='2단계 문장 끝 서술어: formal(~합니다, 기본), plain(~한다), polite(~해요)')
-    ap.add_argument('--mask', action='store_true', help='3단계에서 무작위 대신 같은 글자 반복(가가가, xxx, 000)')
+    ap.add_argument('--repeat', action='store_true', help='3단계에서 무작위 대신 같은 글자 반복(가가가, xxx, 000)')
     ap.add_argument('--seed', type=int, help='난수 시드. 같은 시드면 같은 결과(기본: 매번 무작위, 출력하지 않음)')
     ap.add_argument('--keep', action='append', default=[], metavar='SELECTORS',
                     help='글자를 유지할 요소. 예: "button,nav,.toc,#menu,pre.code"')
@@ -1849,9 +1849,9 @@ def main(argv=None):
         if used:
             ap.error('1단계 전용 옵션이다: ' + ', '.join('--' + a.replace('_', '-') for a in used)
                      + f'. {args.level}단계는 글 전체를 바꾸므로 필요 없다.')
-    if args.mask and args.level != 3:
-        ap.error('--mask 는 3단계 옵션이다.')
-    args.mode = {1: 'keep', 2: 'lorem', 3: 'mask' if args.mask else 'scramble'}[args.level]
+    if args.repeat and args.level != 3:
+        ap.error('--repeat 는 3단계 옵션이다.')
+    args.mode = {1: 'keep', 2: 'lorem', 3: 'mask' if args.repeat else 'scramble'}[args.level]
 
     args.keep = parse_selectors(split_list(args.keep))
     args.keep_words = split_list(args.keep_words)

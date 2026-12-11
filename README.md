@@ -1,13 +1,13 @@
 <div align="center">
 
-# Deidentify-HTML
+# HTML Masking
 
-**HTML 문서의 레이아웃은 그대로, 내용은 단계별로 감추는 비식별화 도구**
+**HTML 문서의 레이아웃은 그대로, 내용은 단계별로 감추는 마스킹 도구**
 
 </div>
 
 보고서나 대시보드 같은 HTML 문서를 외부에 보여 주거나 견본으로 쓸 때, 화면 구성은 그대로 두고 내용만 감춘다.
-파일 하나(`deidentify_html.py`)로 동작하며 Python 3.10 이상의 표준 라이브러리만 사용한다.
+파일 하나(`mask_html.py`)로 동작하며 Python 3.10 이상의 표준 라이브러리만 사용한다.
 
 | 원문 | 1단계 |
 | :---: | :---: |
@@ -30,15 +30,15 @@
 ## 빠른 시작
 
 ```bash
-git clone https://github.com/iTIC1721/Deidentify-HTML.git
-cd Deidentify-HTML
+git clone https://github.com/iTIC1721/HTML-Masking.git
+cd HTML-Masking
 
-python deidentify_html.py 보고서.html              # 2단계 → 보고서_deid.html
-python deidentify_html.py 보고서.html --level 3    # 3단계
-python deidentify_html.py 보고서.html --level 1 --people "홍길동,김철수"   # 1단계
+python mask_html.py 보고서.html              # 2단계 → 보고서_masked.html
+python mask_html.py 보고서.html --level 3    # 3단계
+python mask_html.py 보고서.html --level 1 --people "홍길동,김철수"   # 1단계
 ```
 
-폴더째 처리하려면 `python deidentify_html.py 문서폴더 -r -o 결과폴더 --anon-names`를 쓴다.
+폴더째 처리하려면 `python mask_html.py 문서폴더 -r -o 결과폴더 --anon-names`를 쓴다.
 
 ## 단계별 설명
 
@@ -52,9 +52,9 @@ python deidentify_html.py 보고서.html --level 1 --people "홍길동,김철수
 - **되돌리기**: `--mapping-out`으로 대응표를 저장하면 `--restore`로 이름·개인정보를 원래대로 돌린다.
 
 ```bash
-python deidentify_html.py 보고서.html --level 1 --people @people.txt --orgs @orgs.txt \
+python mask_html.py 보고서.html --level 1 --people @people.txt --orgs @orgs.txt \
     --key 비밀키 --mapping-out map.json
-python deidentify_html.py AI답변.txt --restore map.json
+python mask_html.py AI답변.txt --restore map.json
 ```
 
 > [!WARNING]
@@ -90,14 +90,14 @@ python deidentify_html.py AI답변.txt --restore map.json
 
 ### 3단계
 
-글자 하나하나를 같은 문자 체계의 무작위 글자로 바꾼다. 영문은 폭이 비슷한 글자(좁은 `i`·`l`, 넓은 `m`·`w`)끼리 바꿔 줄바꿈을 유지한다. `--mask`를 주면 같은 글자를 반복한다(`가가가`, `xxx`).
+글자 하나하나를 같은 문자 체계의 무작위 글자로 바꾼다. 영문은 폭이 비슷한 글자(좁은 `i`·`l`, 넓은 `m`·`w`)끼리 바꿔 줄바꿈을 유지한다. `--repeat`를 주면 같은 글자를 반복한다(`가가가`, `xxx`).
 
 ## 공통 옵션
 
 | 옵션 | 설명 |
 | --- | --- |
 | `--level 1\|2\|3` | 단계(기본 2) |
-| `-o`, `-r`, `--anon-names` | 결과 경로, 하위 폴더 처리, 결과 파일 이름을 `deid_001.html` 꼴로 |
+| `-o`, `-r`, `--anon-names` | 결과 경로, 하위 폴더 처리, 결과 파일 이름을 `masked_001.html` 꼴로 |
 | `--keep "button,nav,.toc"` | 지정한 요소의 글자를 유지한다(메뉴·버튼 등) |
 | `--keep-words "요약,근거"` | 지정한 단어를 유지한다 |
 | `--check "홍길동,A-1234"` | 결과에 남은 횟수를 보고하고, 남으면 종료 코드 1을 반환한다 |
@@ -106,7 +106,7 @@ python deidentify_html.py AI답변.txt --restore map.json
 | `--seed 123` | 같은 결과를 다시 만든다(기본: 매번 무작위, 시드는 출력하지 않음) |
 | `--dry-run` | 저장하지 않고 실행 결과만 본다 |
 
-전체 목록은 `python deidentify_html.py --help`로 확인한다.
+전체 목록은 `python mask_html.py --help`로 확인한다.
 
 ## 바꾸지 않는 것과 한계
 
