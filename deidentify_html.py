@@ -48,7 +48,22 @@
 - 짧은 날짜(12/10)는 분수(4/4)와 구분하기 어려워, 문서의 다른 날짜와 가까운 달(±1개월)일 때만 날짜로 본다.
 - --key 는 명령 기록에 남을 수 있다. 같은 변환을 재현할 수 있는 열쇠이므로 문서와 함께 공유하지 않는다.
 
-목록 인자(--keep, --keep-words, --only-terms, --check, --attrs)는 쉼표로 구분한다.
+가짜 이름(가명 처리, 선택)
+    python deidentify_html.py 보고서.html --people @people.txt --orgs @orgs.txt --text keep \
+        --key 비밀키 --mapping-out map.json          # 이름만 가짜로, 나머지 글은 그대로
+    python deidentify_html.py 답변.txt --restore map.json   # 가짜 이름을 원래 이름으로 되돌림
+- 목록의 이름을 같은 글자 수의 그럴듯한 가짜 이름으로 바꾼다. Faker 가 설치되어 있으면 사람 이름에
+  쓰고, 없으면 내장 목록을 쓴다. 같은 --key 면 문서와 실행이 달라도 같은 가짜 이름이 된다.
+- 조직명은 법인 표기(주식회사, (주), Inc. 등)와 업종어(전자, 병원 등)를 유지하고 나머지를 바꾼다.
+  법인 표기를 뺀 이름(한빛전자)도 세 글자 이상이면 함께 바꾼다.
+- --name-variants 는 한국어 세 글자 이름의 성을 뺀 이름과 영문 이름·성 각각도 바꾼다.
+  "지원", "Grace" 같은 흔한 낱말과 겹칠 수 있어 기본으로 꺼 둔다.
+- 대응표(--mapping-out)는 원래 이름을 되찾는 열쇠다. 문서와 함께 공유하지 않는다.
+- --restore 는 가짜 이름과 같은 글자열을 모두 되돌린다. 가짜 이름이 우연히 일반 낱말과 같으면
+  그 낱말도 바뀌므로 결과를 확인한다.
+- 목록에 없는 이름은 찾지 못한다. 자동 탐지는 아직 지원하지 않는다.
+
+목록 인자(--keep, --keep-words, --only-terms, --check, --attrs, --people, --orgs)는 쉼표로 구분한다.
 "@파일" 형식으로 주면 그 파일의 각 줄(또는 쉼표로 구분한 값)을 읽는다.
 
 한계
@@ -66,6 +81,7 @@ import codecs
 import datetime
 import hashlib
 import hmac
+import json
 import os
 import random
 import re
@@ -160,7 +176,7 @@ def key_class(key):
 
 class Scrambler:
     def __init__(self, mode, rnd, keep_classes=(), consistent=False, keep_words=(), only_terms=(),
-                 dates_numbers=None):
+                 dates_numbers=None, pseudonyms=None, text_mode='scramble'):
         self.mode = mode
         self.rnd = rnd
         self.keep_classes = set(keep_classes)
@@ -173,6 +189,9 @@ class Scrambler:
         self.keep_re = _alternation(keep_words)
         self.terms_re = _alternation(only_terms)
         self.dn = dates_numbers if dates_numbers is not None and dates_numbers.active else None
+        self.ps = pseudonyms if pseudonyms is not None and pseudonyms.regex is not None else None
+        self.text_mode = text_mode
+        self.names = 0
         if self.dn is not None:
             self.dn.begin_doc()
             self.dn.fallback = self._words
@@ -225,6 +244,8 @@ class Scrambler:
         return self.memo[w]
 
     def _words(self, t):
+        if self.text_mode == 'keep' and self.terms_re is None:
+            return t
         if self.terms_re is not None:
             return self.terms_re.sub(lambda m: self.word(m.group()), t)
         return WORD_RE.sub(lambda m: self.word(m.group()), t)
@@ -234,11 +255,22 @@ class Scrambler:
             return self._words(t)
         return self.dn.apply(t, self._words, self.collecting)
 
+    def _names(self, t):
+        if self.ps is None:
+            return self._core(t)
+        before = self.ps.replaced
+        out = self.ps.replace(t, self._core)
+        if self.collecting:
+            self.ps.replaced = before
+        else:
+            self.names += self.ps.replaced - before
+        return out
+
     def _plain(self, t):
         if self.keep_re is None:
-            return self._core(t)
+            return self._names(t)
         parts = self.keep_re.split(t)
-        return ''.join(p if i % 2 else self._core(p) for i, p in enumerate(parts))
+        return ''.join(p if i % 2 else self._names(p) for i, p in enumerate(parts))
 
     def text(self, t):
         """엔티티를 보존하며 글자를 치환한다."""
@@ -252,7 +284,7 @@ class Scrambler:
 
     def _entity(self, m):
         body = m.group(1)
-        if not body.startswith('#') or self.terms_re is not None:
+        if not body.startswith('#') or self.terms_re is not None or self.text_mode == 'keep':
             return m.group(0)
         try:
             cp = int(body[2:], 16) if body[1] in 'xX' else int(body[1:])
@@ -512,6 +544,232 @@ def _en_name(month, orig):
     if orig.isupper():
         return name.upper()
     return name
+
+
+# ---------------------------------------------------------------- 가짜 이름(가명)
+
+KO_SURNAMES = '김이박최정강조윤장임한오서신권황안송류전홍고문양손배백허남심노하곽성차주우구민진나엄채원천방공현'
+KO_GIVEN = ('민서지현준우윤도하은수영예진주원재성연혜승아유태동희경호철용석보미소나라다빈규건율시찬'
+            '세인정훈상혁기범종선별솔결담온')
+EN_FIRST = ['James', 'Mary', 'John', 'Linda', 'Robert', 'Susan', 'Michael', 'Karen', 'David', 'Nancy',
+            'Daniel', 'Laura', 'Paul', 'Emma', 'Mark', 'Alice', 'Kevin', 'Grace', 'Brian', 'Helen',
+            'Eric', 'Julia', 'Adam', 'Sara', 'Ryan', 'Clara', 'Owen', 'Nora', 'Ian', 'Eva']
+EN_LAST = ['Smith', 'Brown', 'Taylor', 'Wilson', 'Clark', 'Lewis', 'Walker', 'Hall', 'Young', 'King',
+           'Wright', 'Hill', 'Green', 'Baker', 'Adams', 'Nelson', 'Carter', 'Mitchell', 'Turner', 'Parker',
+           'Evans', 'Collins', 'Stewart', 'Morris', 'Cook', 'Bell', 'Murphy', 'Bailey', 'Cooper', 'Ward',
+           'Lee', 'Kim', 'Park', 'Choi', 'Moon', 'Han', 'Shin', 'Yoon', 'Kang', 'Lim']
+ORG_AFFIXES = ['주식회사', '유한회사', '재단법인', '사단법인', '(주)', '㈜', 'Co., Ltd.', 'Co.,Ltd.', 'Ltd.',
+               'Inc.', 'Inc', 'Corp.', 'Corporation', 'LLC', 'GmbH', 'Group', '그룹', '연구소', '연구원',
+               '병원', '의원', '치과', '대학교', '대학', '학교', '은행', '협회', '재단', '센터', '전자', '건설']
+LEGAL_FORMS = {'주식회사', '유한회사', '재단법인', '사단법인', '(주)', '㈜', 'Co., Ltd.', 'Co.,Ltd.', 'Ltd.',
+               'Inc.', 'Inc', 'Corp.', 'Corporation', 'LLC', 'GmbH'}
+LATIN_SYLLABLES = ['ka', 'ri', 'no', 've', 'ta', 'lu', 'mo', 'se', 'di', 'ra', 'ne', 'to', 'li', 'ma', 'ko',
+                   'ze', 'pa', 'vi', 'lo', 'ni', 'de', 'su', 'ga', 'ro']
+
+
+def _hangul(s):
+    return bool(s) and all(0xAC00 <= ord(c) <= 0xD7A3 for c in s)
+
+
+def _latin_name(s):
+    return bool(re.fullmatch(r"[A-Za-z][A-Za-z'.-]*(?: [A-Za-z][A-Za-z'.-]*)*", s))
+
+
+class Pseudonymizer:
+    """사람 이름·조직명 목록을 같은 글자 수의 그럴듯한 가짜 이름으로 바꾼다.
+
+    가짜 이름은 비밀 키(없으면 시드)와 원래 이름으로 정하므로, 같은 키면 문서와 실행이 달라도 같다.
+    Faker 가 설치되어 있으면 사람 이름에 쓰고, 없으면 내장 목록을 쓴다.
+    """
+
+    def __init__(self, seed, key=None, people=(), orgs=(), variants=False):
+        self.seed, self.key = seed, key
+        self.mapping = {}            # 원래 → 가짜
+        self.kind = {}               # 원래 → person / org
+        self.replaced = 0
+        try:
+            import faker  # noqa: F401
+            self.faker = True
+        except ImportError:
+            self.faker = False
+        originals = set(people) | set(orgs)
+        used = set(originals)
+        for name in sorted(set(people), key=len, reverse=True):
+            self._add(name, self._person(name, used), 'person', used)
+        org_parts = {}
+        for name in sorted(set(orgs), key=len, reverse=True):
+            if name not in self.mapping:
+                fake, parts = self._org(name, used)
+                self._add(name, fake, 'org', used)
+                org_parts[name] = parts
+        if variants:     # 이름 일부: 흔한 낱말(지원, Grace 등)과 겹칠 수 있어 선택 기능이다.
+            for name in sorted(set(people), key=len, reverse=True):
+                fake = self.mapping[name]
+                if _hangul(name) and len(name) == 3 and len(fake) == 3:
+                    self._variant(name[1:], fake[1:], originals)          # 성을 뺀 이름(원배 씨)
+                elif _latin_name(name) and ' ' in name and len(name.split()) == len(fake.split()):
+                    for a, b in zip(name.split(), fake.split()):
+                        if len(a) >= 2:
+                            self._variant(a, b, originals)                # 영문 이름·성 각각
+        # 법인 표기를 뺀 조직명(주식회사 한빛전자 → 한빛전자). 흔한 낱말과 겹치지 않게 세 글자 이상만.
+        for name, (pre, core, suf, fpre, fcore, fsuf) in org_parts.items():
+            if pre in LEGAL_FORMS and len((core + suf).strip()) >= 3:
+                self._variant((core + suf).strip(), (fcore + fsuf).strip(), originals, 'org')
+            if suf in LEGAL_FORMS and len((pre + core).strip()) >= 3:
+                self._variant((pre + core).strip(), (fpre + fcore).strip(), originals, 'org')
+        terms = sorted(self.mapping, key=len, reverse=True)
+        self.regex = re.compile('|'.join(
+            (r'(?<![A-Za-z])%s(?![A-Za-z])' if _latin_name(t) else '%s') % re.escape(t) for t in terms)) \
+            if terms else None
+
+    def _add(self, name, fake, kind, used):
+        self.mapping[name] = fake
+        self.kind[name] = kind
+        used.add(fake)
+
+    def _variant(self, part, fake_part, originals, kind='person'):
+        if part not in self.mapping and part not in originals and fake_part not in self.mapping.values():
+            self.mapping[part] = fake_part
+            self.kind[part] = kind
+
+    def _rng(self, label, attempt):
+        label = f'{label}#{attempt}'
+        if self.key is not None:
+            digest = hmac.new(self.key.encode('utf-8'), label.encode('utf-8'), hashlib.sha256).digest()
+            return random.Random(int.from_bytes(digest, 'big'))
+        return random.Random(f'{self.seed}:{label}')
+
+    def _person(self, name, used):
+        for attempt in range(200):
+            rng = self._rng('person:' + name, attempt)
+            if _hangul(name):
+                fake = self._ko_name(len(name), rng, attempt)
+            elif _latin_name(name):
+                fake = self._en_name(name, rng, attempt)
+            else:
+                fake = self._shape(name, rng)
+            if fake and fake not in used and fake != name:
+                return fake
+        return self._shape(name, self._rng('person:' + name, 999))
+
+    def _ko_name(self, n, rng, attempt):
+        if self.faker and attempt < 100:
+            from faker import Faker
+            f = Faker('ko_KR')
+            f.seed_instance(rng.getrandbits(64))
+            for _ in range(30):
+                cand = f.last_name() + f.first_name()
+                if len(cand) == n:
+                    return cand
+        if n < 2:
+            return rng.choice(KO_GIVEN)
+        return rng.choice(KO_SURNAMES) + ''.join(rng.choice(KO_GIVEN) for _ in range(n - 1))
+
+    def _en_name(self, name, rng, attempt):
+        parts = name.split()
+        if self.faker and attempt < 100:
+            from faker import Faker
+            f = Faker('en_US')
+            f.seed_instance(rng.getrandbits(64))
+            firsts = [f.first_name() for _ in range(20)]
+            lasts = [f.last_name() for _ in range(20)]
+        else:
+            firsts, lasts = EN_FIRST, EN_LAST
+        out = []
+        for i, p in enumerate(parts):
+            pool = lasts if (i == len(parts) - 1 and len(parts) > 1) else firsts
+            # 폭을 비슷하게: 글자 수 차이가 가장 작은 후보 중에서 고른다.
+            best = min(abs(len(c) - len(p)) for c in pool)
+            cand = rng.choice([c for c in pool if abs(len(c) - len(p)) == best])
+            out.append(cand.upper() if p.isupper() and len(p) > 1 else cand)
+        return ' '.join(out)
+
+    def _org(self, name, used):
+        prefix, core, suffix = '', name, ''
+        for a in sorted(ORG_AFFIXES, key=len, reverse=True):
+            if core.startswith(a) and len(core) > len(a):
+                prefix, core = core[:len(a)], core[len(a):]
+                break
+        for a in sorted(ORG_AFFIXES, key=len, reverse=True):
+            if core.endswith(a) and len(core) > len(a):
+                core, suffix = core[:-len(a)], core[-len(a):]
+                break
+        lead = core[:len(core) - len(core.lstrip())]
+        trail = core[len(core.rstrip()):]
+        body = core.strip()
+        for attempt in range(200):
+            fcore = lead + self._shape(body, self._rng('org:' + name, attempt)) + trail
+            fake = prefix + fcore + suffix
+            if fake not in used and fake != name:
+                break
+        return fake, (prefix, core, suffix, prefix, fcore, suffix)
+
+    def _shape(self, s, rng):
+        """글자 수와 문자 체계를 유지한 그럴듯한 단어를 만든다(조직명 핵심어 등)."""
+        out, i = [], 0
+        while i < len(s):
+            c = s[i]
+            if 0xAC00 <= ord(c) <= 0xD7A3:
+                out.append(rng.choice(KO_GIVEN + KO_SURNAMES))
+                i += 1
+            elif c.isascii() and c.isalpha():
+                j = i
+                while j < len(s) and s[j].isascii() and s[j].isalpha():
+                    j += 1
+                word = ''
+                while len(word) < j - i:
+                    word += rng.choice(LATIN_SYLLABLES)
+                word = word[:j - i]
+                orig = s[i:j]
+                if orig.isupper():
+                    word = word.upper()
+                elif orig[0].isupper():
+                    word = word[0].upper() + word[1:]
+                out.append(word)
+                i = j
+            elif c.isdigit():
+                out.append(str(rng.randint(0, 9)))
+                i += 1
+            else:
+                out.append(c)
+                i += 1
+        return ''.join(out)
+
+    def replace(self, t, other):
+        """목록의 이름은 가짜 이름으로, 나머지 구간은 other 로 처리한다."""
+        if self.regex is None:
+            return other(t)
+        out, pos = [], 0
+        for m in self.regex.finditer(t):
+            out.append(other(t[pos:m.start()]))
+            out.append(self.mapping[m.group()])
+            self.replaced += 1
+            pos = m.end()
+        out.append(other(t[pos:]))
+        return ''.join(out)
+
+    def save(self, path):
+        data = {
+            'note': '원래 이름과 가짜 이름의 대응표다. 원래 이름을 되찾는 열쇠이므로 문서와 함께 공유하지 않는다.',
+            'people': {k: v for k, v in self.mapping.items() if self.kind[k] == 'person'},
+            'orgs': {k: v for k, v in self.mapping.items() if self.kind[k] == 'org'},
+        }
+        Path(path).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding='utf-8')
+
+
+def restore_text(text, mapping):
+    """가짜 이름을 원래 이름으로 되돌린다(긴 것부터)."""
+    reverse = {}
+    for group in ('people', 'orgs'):
+        for orig, fake in mapping.get(group, {}).items():
+            reverse[fake] = orig
+    if not reverse:
+        return text, 0
+    terms = sorted(reverse, key=len, reverse=True)
+    rx = re.compile('|'.join(
+        (r'(?<![A-Za-z])%s(?![A-Za-z])' if _latin_name(t) else '%s') % re.escape(t) for t in terms))
+    count = len(rx.findall(text))
+    return rx.sub(lambda m: reverse[m.group()], text), count
 
 
 def _alternation(words):
@@ -842,14 +1100,14 @@ def visible_count(s, term):
     return DATA_URI_RE.sub('', s).count(term)
 
 
-def process(src, dst, args, seed, dn=None):
+def process(src, dst, args, seed, dn=None, ps=None):
     html, enc = read_html(src, args.encoding)
     stats = Stats()
     if args.images == 'placeholder':
         html = replace_images(html, stats)
 
     sc = Scrambler(args.mode, random.Random(seed), args.keep_classes, args.consistent,
-                   args.keep_words, args.only_terms, dn)
+                   args.keep_words, args.only_terms, dn, ps, args.text)
     transform(html, sc, args, Stats())          # 1차: 치환할 글자 수집
     warnings = sc.finalize()
     result = transform(html, sc, args, stats)   # 2차: 치환
@@ -859,6 +1117,9 @@ def process(src, dst, args, seed, dn=None):
                         '날짜 간격과 같은 숫자끼리의 관계가 남으므로 강한 비식별화가 아니다.')
         if args.numbers == 'scale':
             warnings.append('--numbers scale: 원래 숫자 하나를 아는 사람은 배율을 계산해 나머지 숫자를 되살릴 수 있다.')
+    if sc.ps is not None:
+        warnings.append(f'가짜 이름: 목록의 이름 {sc.names}곳을 바꿨다'
+                        + (' (Faker 사용).' if sc.ps.faker else ' (내장 목록 사용, Faker를 설치하면 더 다양한 이름을 씀).'))
     if args.images == 'keep':
         n_img = len(re.findall(r'data:image/(?!svg)', html, re.I))
         if n_img:
@@ -871,7 +1132,7 @@ def process(src, dst, args, seed, dn=None):
         warnings.append(f'<script>/<style> 안의 비ASCII 글자 {stats.raw_letters}자는 바꾸지 않았다(UI 문구, CSS content 등).')
 
     checks = []
-    for term in args.check + args.only_terms:
+    for term in args.check + args.only_terms + (list(ps.mapping) if ps is not None else []):
         if term not in [c[0] for c in checks]:
             checks.append((term, visible_count(result, term)))
 
@@ -934,6 +1195,19 @@ def main(argv=None):
                    help='random: 숫자를 무작위로(기본), consistent: 같은 숫자는 같은 가짜 숫자로(자릿수 유지), '
                         'scale: 모든 숫자에 같은 배율을 곱해 비율 유지(위험: 숫자 하나로 배율이 드러남)')
     g.add_argument('--key', help='비밀 키. 같은 키면 실행과 문서가 달라도 같은 이동 날수·숫자 대응을 씀')
+    n = ap.add_argument_group('가짜 이름(가명)',
+                              '목록의 사람 이름·조직명을 같은 글자 수의 그럴듯한 가짜 이름으로 바꾼다.')
+    n.add_argument('--people', action='append', default=[], metavar='NAMES',
+                   help='사람 이름 목록. 예: "홍길동,Jane Doe,@people.txt"')
+    n.add_argument('--orgs', action='append', default=[], metavar='NAMES',
+                   help='조직명 목록. 예: "주식회사 한빛전자,Acme Corp.,@orgs.txt"(법인 표기를 뺀 이름도 함께 바뀜)')
+    n.add_argument('--name-variants', action='store_true',
+                   help='이름 일부도 바꿈: 한국어 세 글자 이름의 성을 뺀 이름, 영문 이름·성 각각(흔한 낱말과 겹칠 수 있음)')
+    n.add_argument('--text', choices=('scramble', 'keep'), default='scramble',
+                   help='목록 밖의 글을 무작위 글자로 바꿀지(기본) 그대로 둘지(keep: 가명 처리만)')
+    n.add_argument('--mapping-out', metavar='JSON', help='원래 이름 → 가짜 이름 대응표를 저장(공유 금지)')
+    n.add_argument('--restore', metavar='JSON',
+                   help='대응표로 입력 파일의 가짜 이름을 원래 이름으로 되돌림(HTML·텍스트 모두, 다른 처리는 안 함)')
     ap.add_argument('--images', choices=('keep', 'placeholder'), default='keep',
                     help='placeholder: base64 내장 이미지를 같은 크기의 회색 그림으로 교체')
     ap.add_argument('--check', action='append', default=[], metavar='TERMS',
@@ -946,12 +1220,16 @@ def main(argv=None):
     args.keep_words = split_list(args.keep_words)
     args.only_terms = split_list(args.only_terms)
     args.check = split_list(args.check)
+    args.people = split_list(args.people)
+    args.orgs = split_list(args.orgs)
     args.attrs = {a.lower() for a in split_list([args.attrs])}
     args.keep_classes = set(split_list([args.keep_classes]))
     bad = args.keep_classes - {'hangul', 'latin', 'digit', 'cjk', 'kana', 'other'}
     if bad:
         ap.error(f'알 수 없는 문자 분류: {", ".join(sorted(bad))}')
 
+    if args.restore:
+        return restore_files(args)
     files = collect_inputs(args.inputs, args.recursive, args.suffix)
     if not files:
         raise SystemExit('처리할 HTML 파일이 없다.')
@@ -966,6 +1244,10 @@ def main(argv=None):
         ap.error('--date-shift-range 는 LO:HI 형식의 정수여야 한다. 예: -365:365')
     dn = DateNumberTransformer(base_seed, args.key, args.shift_dates, (min(lo, hi), max(lo, hi)),
                                args.keep_weekday, args.md_dates, args.numbers)
+    ps = Pseudonymizer(base_seed, args.key, args.people, args.orgs, args.name_variants) \
+        if (args.people or args.orgs) else None
+    if args.text == 'keep' and not (ps or dn.active or args.only_terms):
+        ap.error('--text keep 은 --people/--orgs, 견본 변환, --only-terms 중 하나와 함께 써야 한다.')
 
     ok = True
     for i, src in enumerate(files, 1):
@@ -974,8 +1256,34 @@ def main(argv=None):
             print(f'\n[{src.name}] 건너뜀: 결과 경로가 원본과 같다.')
             ok = False
             continue
-        ok &= process(src, dst, args, base_seed + i - 1, dn)
+        ok &= process(src, dst, args, base_seed + i - 1, dn, ps)
+    if ps is not None and args.mapping_out and not args.dry_run:
+        ps.save(args.mapping_out)
+        print(f'\n대응표 저장: {args.mapping_out} (원래 이름을 되찾는 열쇠이므로 공유하지 않는다)')
     return 0 if ok else 1
+
+
+def restore_files(args):
+    mapping = json.loads(Path(args.restore).read_text(encoding='utf-8-sig'))
+    files = [Path(p) for p in args.inputs]
+    for p in files:
+        if not p.is_file():
+            raise SystemExit(f'입력 파일을 찾을 수 없다: {p}')
+    for p in files:
+        text, enc = read_html(p, args.encoding)
+        restored, count = restore_text(text, mapping)
+        if args.output and len(files) == 1 and Path(args.output).suffix:
+            dst = Path(args.output)
+        else:
+            dst = (Path(args.output) if args.output else p.parent) / f'{p.stem}_restored{p.suffix}'
+        if dst.resolve() == p.resolve():
+            print(f'[{p.name}] 건너뜀: 결과 경로가 원본과 같다.')
+            continue
+        if not args.dry_run:
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_bytes(restored.encode(enc, errors='xmlcharrefreplace'))
+        print(f'[{p.name}] -> {dst}: 가짜 이름 {count}곳을 원래 이름으로 되돌렸다.')
+    return 0
 
 
 if __name__ == '__main__':

@@ -47,6 +47,23 @@ python deidentify_html.py 폴더 -r --sample --key 비밀키     # 같은 키면
 - 퍼센트와 시각은 그대로 두고, 영문이 붙은 번호(V12 등)는 일반 치환을 따른다.
 - `consistent`는 비율을 지키지 않으므로 그래프 막대 길이와 본문 숫자가 맞지 않게 된다.
 
+### 가짜 이름(가명 처리)
+
+목록의 사람 이름·조직명을 같은 글자 수의 그럴듯한 가짜 이름으로 바꾸고, 나중에 되돌릴 수 있다.
+외부 AI에 문서를 맡길 때 원래 이름을 보내지 않는 용도로 쓴다.
+
+```bash
+python deidentify_html.py 보고서.html --people @people.txt --orgs @orgs.txt --text keep \
+    --key 비밀키 --mapping-out map.json      # 이름만 가짜로, 나머지 글은 그대로
+python deidentify_html.py 답변.txt --restore map.json   # AI 답변의 가짜 이름을 원래 이름으로
+```
+
+- [Faker](https://faker.readthedocs.io/)가 설치되어 있으면 사람 이름에 쓰고, 없으면 내장 목록을 쓴다(`pip install faker`).
+- 같은 `--key`면 문서와 실행이 달라도 같은 가짜 이름이 된다.
+- 조직명은 법인 표기와 업종어(주식회사, 전자, 병원 등)를 유지한다. 법인 표기를 뺀 이름도 세 글자 이상이면 함께 바꾼다.
+- `--name-variants`는 성을 뺀 이름, 영문 이름·성 각각도 바꾼다. 흔한 낱말과 겹칠 수 있어 기본으로 꺼 둔다.
+- 대응표는 원래 이름을 되찾는 열쇠이므로 공유하지 않는다. 목록에 없는 이름은 찾지 못한다.
+
 ## 한계
 
 - `<script>`가 실행 중에 넣는 글자와 CSS `content` 글자는 바꾸지 않는다. 남은 글자 수는 실행 결과에 경고로 표시된다.
