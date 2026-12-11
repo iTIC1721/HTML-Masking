@@ -194,6 +194,17 @@ class TestLorem(Base):
         self.assertNotIn(2026, (y, y2))
         self.assertEqual(m.group(12), '100')
 
+    def test_units_with_particles(self):
+        html = '<p>3월 20일까지, 4월에는, 7시쯤, 2026년부터 3시간 동안 5분기 회의</p>'
+        for seed in range(6):
+            out, _, _ = self.run_tool(html, '--seed', str(seed))
+            m = re.match(r'<p>(\d)월 (\d\d)일까지, (\d)월에는, (\d)시쯤, (\d{4})년부터 ', out)
+            self.assertIsNotNone(m, out)                # the unit and its particle stay together
+            mo, d, mo2, h, y = (int(m.group(i)) for i in range(1, 6))
+            self.assertTrue(1 <= mo <= 9 and 10 <= d <= 28 and 1 <= mo2 <= 9 and 0 <= h <= 9 and y != 2026)
+            self.assertNotIn('시간', out)              # 3시간 and 5분기 are words, not units
+            self.assertNotIn('분기', out)
+
     def test_font_subset_respected(self):
         syllables = ''.join(chr(0xAC00 + i * 37) for i in range(300))
         words = ' '.join(syllables[i:i + 3] for i in range(0, 300, 3))

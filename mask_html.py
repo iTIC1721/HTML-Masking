@@ -202,7 +202,12 @@ def _ordinal(n):
 TOKEN_RE = re.compile(r'[가-힣]+|[A-Za-z]+|[0-9]+')
 DATE_YMD_RE = re.compile(r'(?<![0-9])([0-9]{4})([-./])([0-9]{1,2})\2([0-9]{1,2})(?![0-9])')
 TIME_RE = re.compile(r'(?<![0-9:])([0-9]{1,2}):([0-9]{2})(?::([0-9]{2}))?(?![0-9:])')
-KO_UNIT_RE = re.compile(r'(?<![0-9])([0-9]{1,4})(년|월|일|시|분|초)(?![가-힣])')
+# A number with a date or time unit, optionally followed by particles or date suffixes that are kept as they are
+# (20일까지, 3월에는, 7시쯤). Other Hangul right after the unit makes it a different word (3시간, 5분기).
+KO_UNIT_TAILS = ('까지는', '까지의', '까지도', '부터는', '부터의', '에서는', '에서', '에는', '에도', '에만', '까지',
+                 '부터', '마다', '만에', '이후', '이전', '에', '의', '은', '는', '이', '가', '을', '를', '과', '와',
+                 '도', '만', '로', '경', '쯤', '께', '째', '전', '후')
+KO_UNIT_RE = re.compile(r'(?<![0-9])([0-9]{1,4})(년|월|일|시|분|초)(%s)?(?![가-힣])' % '|'.join(KO_UNIT_TAILS))
 UNIT_RANGE = {'년': None, '월': (1, 12), '일': (1, 28), '시': (0, 23), '분': (0, 59), '초': (0, 59)}
 SENTENCE_END = '.?!。'
 
@@ -1297,7 +1302,7 @@ class Scrambler:
         for m in KO_UNIT_RE.finditer(t):
             rng = UNIT_RANGE[m.group(2)]
             num = f.year(m.group(1)) if rng is None else f.num_in_range(m.group(1), *rng)
-            spans.append((m.start(), m.end(), num + m.group(2)))
+            spans.append((m.start(), m.end(), num + m.group(2) + (m.group(3) or '')))
         for m in EN_DATE_RE.finditer(t):
             g = m.group
             if g('mon'):
