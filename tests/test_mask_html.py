@@ -538,5 +538,82 @@ class TestLevels(Base):
         self.assertTrue(set(HANGUL_RE.findall(l2)).isdisjoint(HANGUL_RE.findall(html)))
 
 
+class TestEnglish(Base):
+    """English text: contractions, ordinals, long words, calendar words, dates and names."""
+
+    def test_level2_contractions_and_ordinals(self):
+        html = "<p>The CEO's plan isn't done; we're on the 3rd step.</p>"
+        for seed in range(6):
+            out, _, _ = self.run_tool(html, '--seed', str(seed))
+            self.assertEqual(shape(out), shape(html))
+            m = re.fullmatch(r"<p>[A-Z][a-z]{2} [A-Z]{3}'s [a-z]{4} [a-z]{2}n't [a-z]{4}; [a-z]{2}'re [a-z]{2} "
+                             r"[a-z]{3} (\d)(st|nd|rd|th) [a-z]{4}\.</p>", out)
+            self.assertIsNotNone(m, out)
+            self.assertEqual(m.group(2), D._ordinal(int(m.group(1))))
+
+    def test_level2_long_word(self):
+        for seed in range(6):
+            out, _, _ = self.run_tool('<p>Internationalization</p>', '--seed', str(seed))
+            word = re.fullmatch(r'<p>([A-Z][a-z]{19})</p>', out).group(1)
+            self.assertTrue(word.endswith(tuple(D.LATIN_ENDINGS)), word)
+
+    def test_level2_english_dates(self):
+        html = '<p>Monday, March 3, 2027 and 3 March 2027, 12/10/2026, 25/12/2026, in 2019.</p>'
+        for seed in range(6):
+            out, _, _ = self.run_tool(html, '--seed', str(seed))
+            self.assertEqual(shape(out), shape(html))
+            m = re.fullmatch(r'<p>(\w+), (\w+) (\d), (\d{4}) [a-z]{3} (\d) (\w+) (\d{4}), (\d\d)/(\d\d)/(\d{4}), '
+                             r'(\d\d)/(\d\d)/(\d{4}), [a-z]{2} (\d{4})\.</p>', out)
+            self.assertIsNotNone(m, out)
+            self.assertIn(m.group(1), ('Friday', 'Sunday'))           # another weekday of the same length
+            self.assertEqual({m.group(2), m.group(6)}, {'April'})     # another month of the same length
+            datetime.date(int(m.group(4)), 4, int(m.group(3)))
+            datetime.date(int(m.group(10)), int(m.group(8)), int(m.group(9)))
+            datetime.date(int(m.group(10)), int(m.group(9)), int(m.group(8)))   # both parts under 13
+            datetime.date(int(m.group(13)), int(m.group(12)), int(m.group(11)))  # day first, like 25/12
+            for y in (m.group(4), m.group(7), m.group(10), m.group(13), m.group(14)):
+                self.assertTrue(1980 <= int(y) <= 2030 and y not in ('2026', '2027', '2019'), y)
+
+    def test_level2_country_code_not_zero(self):
+        for seed in range(10):
+            out, _, _ = self.run_tool('<p>+1 (415) 555-0132</p>', '--seed', str(seed))
+            self.assertRegex(out, r'^<p>\+[1-9] \(\d{3}\) \d{3}-\d{4}</p>$')
+
+    def test_level1_us_dates_shift_with_others(self):
+        html = '<p>2026-12-10, 12/10/2026, December 10th, 2026, 10 Dec 2026</p>'
+        out, _, _ = self.run_tool(html, '--level', '1', '--key', 'k')
+        m = re.fullmatch(r'<p>(\d{4})-(\d\d)-(\d\d), (\d\d)/(\d\d)/(\d{4}), (\w+) (\d+)(st|nd|rd|th), (\d{4}), '
+                         r'(\d+) (\w{3}) (\d{4})</p>', out)
+        self.assertIsNotNone(m, out)
+        iso = datetime.date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+        self.assertNotEqual(iso, datetime.date(2026, 12, 10))
+        self.assertEqual(datetime.date(int(m.group(6)), int(m.group(4)), int(m.group(5))), iso)  # month first
+        self.assertEqual((m.group(7), int(m.group(8)), int(m.group(10))), (D.EN_MONTHS[iso.month - 1], iso.day, iso.year))
+        self.assertEqual(m.group(9), D._ordinal(iso.day))
+        self.assertEqual((int(m.group(11)), m.group(12)), (iso.day, D.EN_MONTHS[iso.month - 1][:3]))
+
+    def test_level1_day_first_document(self):
+        out, _, _ = self.run_tool('<p>2026-12-10, 10/12/2026, 25/12/2026</p>', '--level', '1', '--key', 'k')
+        m = re.fullmatch(r'<p>(\d{4})-(\d\d)-(\d\d), (\d\d)/(\d\d)/(\d{4}), (\d\d)/(\d\d)/(\d{4})</p>', out)
+        iso = datetime.date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+        self.assertEqual(datetime.date(int(m.group(6)), int(m.group(5)), int(m.group(4))), iso)   # day first
+        shift = iso - datetime.date(2026, 12, 10)
+        self.assertEqual(datetime.date(int(m.group(9)), int(m.group(8)), int(m.group(7))),
+                         datetime.date(2026, 12, 25) + shift)
+
+    def test_level1_country_code_kept(self):
+        out, _, _ = self.run_tool('<p>Call +1 (415) 555-0132 or +44 20 7946 0958</p>', '--level', '1', '--key', 'k')
+        self.assertRegex(out, r'^<p>Call \+1 \(\d{3}\) \d{3}-\d{4} or \+44 \d\d \d{4} \d{4}</p>$')
+        self.assertNotIn('415', out)
+
+    def test_level1_every_name_part_changes(self):
+        for k in range(30):
+            p = D.Pseudonymizer(1, key=str(k), people=['John Smith', 'Jane Doe', '홍길동'])
+            for name in ('John Smith', 'Jane Doe'):
+                for a, b in zip(name.split(), p.mapping[name].split()):
+                    self.assertNotEqual(a, b, p.mapping[name])
+            self.assertNotEqual(p.mapping['홍길동'][1:], '길동')
+
+
 if __name__ == '__main__':
     unittest.main()

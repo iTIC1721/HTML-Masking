@@ -48,9 +48,9 @@ To process a whole folder, use `python mask_html.py docs -r -o out --anon-names`
 
 Keeps the text and replaces only the values that identify people and organizations with fake values of the same shape.
 
-- **Names**: names listed with `--people` and `--orgs` become fake names of the same length. For Korean names, the final consonant is matched so that the following particle (`이/가`, `을/를`) still fits. [Faker](https://faker.readthedocs.io/) is used when installed.
+- **Names**: names listed with `--people` and `--orgs` become fake names of the same or similar length, and every part of a name (first name, last name) changes. For Korean names, the final consonant is matched so that the following particle (`이/가`, `을/를`) still fits. [Faker](https://faker.readthedocs.io/) is used when installed.
 - **Personal data** (on by default): finds email addresses, card numbers and Korean phone, resident registration, business registration and driver's license numbers. Validation rules cut false positives, and fake numbers are built so that they cannot be real ones.
-- **Dates and numbers** (on by default): shifts every date by the same number of days (keeping weekdays) and turns each number into the same fake number wherever it appears.
+- **Dates and numbers** (on by default): shifts every date (`2026-12-10`, `March 3, 2027`, `3rd March 2027`, `12/10/2026`, Korean dates) by the same number of days, keeping weekdays, and turns each number into the same fake number wherever it appears. Country codes such as `+1` stay.
 - **Restore**: save the mapping with `--mapping-out`, then turn names and personal data back with `--restore`.
 
 ```bash
@@ -82,10 +82,10 @@ python mask_html.py ai_answer.txt --restore map.json
 
 Replaces the text with filler that looks natural at a glance and has nothing to do with the original.
 
-- Latin text becomes Lorem ipsum words of the same length, keeping capitalization.
+- Latin text becomes Lorem ipsum words of the same length, keeping capitalization. Contraction and ordinal tails (`CEO's`, `isn't`, `3rd`) keep their shape, words longer than any Lorem word become one Latin-looking word, and month and weekday names become other month and weekday names.
 - Korean text becomes Korean filler built from real sentence patterns: every word gets a role in its sentence (topic, object, modifier, connective, predicate), a sentence ends in a predicate (`~합니다`), a word before a comma is a connective (`~하며`), and a word after a digit is a counter (`개`, `명`).
 - Text that is not prose, such as table cells and headings, becomes bare noun phrases. Nouns are picked at random from common business words unrelated to the original.
-- Dates and times become valid values unrelated to the original.
+- Dates and times (`March 3, 2027`, `12/10/2026`, `14:30`, Korean dates) and years become valid values unrelated to the original.
 - Words of two or more syllables and years from the original are never generated again, even by chance. Korean filler uses only syllables the document already uses, so embedded subset fonts do not break.
 - `--style plain` ends Korean sentences in `~한다`, `--style polite` in `~해요`.
 
@@ -119,7 +119,8 @@ Run `python mask_html.py --help` for the full list.
 <details>
 <summary>Other limits</summary>
 
-- Level 1 detection is built for Korean formats. US formats such as SSNs and `MM/DD/YYYY` dates are not recognized as such.
+- Level 1 detection is built for Korean formats. US SSNs and phone numbers are not detected as personal data, though their digits still change as numbers.
+- A numeric date such as `12/10/2026` is read month first unless other numeric dates in the document (`25/12/2026`) show day first.
 - Level 2 writes Korean filler only for Hangul text; other text is replaced word by word with Lorem ipsum, so it does not read as sentences.
 - Level 2 Latin filler has the same letter count but not the same letter widths, so line breaks can shift slightly in proportional fonts.
 - Text inside images is not read (embedded images become grey placeholders).

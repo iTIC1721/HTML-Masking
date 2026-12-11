@@ -180,6 +180,24 @@ LOREM_WORDS = (
 LOREM_BY_LEN = {}
 for _w in LOREM_WORDS:
     LOREM_BY_LEN.setdefault(len(_w), []).append(_w)
+LOREM_SYLLABLES = 'ta ti tu ra re ri na ni mi ma la lo si se ve de di pe co ci'.split()
+LATIN_ENDINGS = ['ibus', 'orum', 'atis', 'ione', 'itas', 'amus', 'entur', 'que', 'um', 'us', 'is', 'ae']
+# English contraction tails (CEO's, we're, isn't) are grammar, not content, so they are kept.
+CONTRACTION_TAILS = {'s', 't', 're', 've', 'll', 'd', 'm'}
+ORDINAL_TAILS = {'st', 'nd', 'rd', 'th'}
+
+
+def _case_like(w, orig):
+    """w in the letter case of orig: all capitals, capitalized or lower case."""
+    if orig.isupper() and len(orig) > 1:
+        return w.upper()
+    if orig[:1].isupper():
+        return w[:1].upper() + w[1:].lower()
+    return w.lower()
+
+
+def _ordinal(n):
+    return 'th' if n % 100 in (11, 12, 13) else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')
 
 TOKEN_RE = re.compile(r'[가-힣]+|[A-Za-z]+|[0-9]+')
 DATE_YMD_RE = re.compile(r'(?<![0-9])([0-9]{4})([-./])([0-9]{1,2})\2([0-9]{1,2})(?![0-9])')
@@ -430,24 +448,31 @@ class LoremFiller:
     def _latin(self, word):
         r = self.rnd
         n = len(word)
-        out, left = [], n
-        while left > 0:
-            take = left if left <= 13 else r.randint(4, 9)
-            if left - take in (1, 2, 3) and left > 13:
-                take = left - 4
-            cands = LOREM_BY_LEN.get(take)
-            out.append(r.choice(cands) if cands else ''.join(r.choice('aeiounrstl') for _ in range(take)))
-            left -= take
-        w = ''.join(out)[:n]
-        if word.isupper() and n > 1:
-            return w.upper()
-        if word[0].isupper():
-            return w[0].upper() + w[1:]
-        return w
+        if n in LOREM_BY_LEN:
+            w = r.choice(LOREM_BY_LEN[n])
+        elif n <= 2:
+            w = ''.join(r.choice('aeiounrstl') for _ in range(n))
+        else:
+            # Longer than any Lorem word: one word made of a Lorem stem, Latin syllables and a Latin ending
+            # (voluptatiremibus) rather than several words run together.
+            stem = r.choice([s for s in LOREM_WORDS if 4 <= len(s) <= min(9, n - 2)])
+            end = r.choice([e for e in LATIN_ENDINGS if len(e) <= n - len(stem)])
+            mid = ''
+            while len(mid) < n - len(stem) - len(end):
+                mid += r.choice(LOREM_SYLLABLES)
+            w = stem + mid[:n - len(stem) - len(end)] + end
+        return _case_like(w, word)
 
-    def digits(self, s, after=''):
+    def name_like(self, word, names):
+        """A different calendar name (month or weekday) of the same length if possible, else the closest length."""
+        others = [x for x in names if x.lower() != word.lower()]
+        best = min(abs(len(x) - len(word)) for x in others)
+        return _case_like(self.rnd.choice([x for x in others if abs(len(x) - len(word)) == best]), word)
+
+    def digits(self, s, after='', nonzero=False):
         r = self.rnd
-        first = s[0] != '0' and (len(s) > 1 or after == ',')     # the 1 in 1,250 must not become 0
+        # the 1 in 1,250 and a country code (+1) must not become 0
+        first = s[0] != '0' and (len(s) > 1 or after == ',' or nonzero)
         for _ in range(10):
             d = ''.join(str(r.randint(1 if (i == 0 and first) else 0, 9)) for i in range(len(s)))
             if (d != s or len(s) == 1) and not any(t in d for t in self.banned_terms):
@@ -502,8 +527,9 @@ SPAN_RE = re.compile(rf'''
 |(?P<kymd>(?<![0-9])(?P<y2>{D}{{4}})(?P<a2>\s*년\s*)(?P<m2>{D}{{1,2}})(?P<b2>\s*월\s*)(?P<d2>{D}{{1,2}})(?P<c2>\s*일))
 |(?P<kym>(?<![0-9])(?P<y3>{D}{{4}})(?P<a3>\s*년\s*)(?P<m3>{D}{{1,2}})(?P<b3>\s*월))
 |(?P<kmd>(?<![0-9])(?P<m4>{D}{{1,2}})(?P<b4>\s*월\s*)(?P<d4>{D}{{1,2}})(?P<c4>\s*일))
-|(?P<en1>(?P<mon5>(?i:{EN_MON_RE}))(?P<p5>\.?\s+)(?P<d5>{D}{{1,2}})(?P<c5>,?\s+)(?P<y5>{D}{{4}})(?![0-9]))
-|(?P<en2>(?<![0-9])(?P<d6>{D}{{1,2}})(?P<p6>\s+)(?P<mon6>(?i:{EN_MON_RE}))(?P<c6>\.?,?\s+)(?P<y6>{D}{{4}})(?![0-9]))
+|(?P<en1>(?<![A-Za-z])(?P<mon5>(?i:{EN_MON_RE}))(?P<p5>\.?\s+)(?P<d5>{D}{{1,2}})(?P<o5>(?i:st|nd|rd|th))?(?P<c5>,?\s+)(?P<y5>{D}{{4}})(?![0-9]))
+|(?P<en2>(?<![0-9])(?P<d6>{D}{{1,2}})(?P<o6>(?i:st|nd|rd|th))?(?P<p6>\s+)(?P<mon6>(?i:{EN_MON_RE}))(?P<c6>\.?,?\s+)(?P<y6>{D}{{4}})(?![0-9]))
+|(?P<mdy>(?<![0-9.,/-])(?P<a8>{D}{{1,2}})(?P<s8>[/.-])(?P<b8>{D}{{1,2}})(?P=s8)(?P<y8>{D}{{4}})(?![0-9]))
 |(?P<time>(?<![0-9:])(?:[01]?{D}|2[0-3]):[0-5]{D}(?::[0-5]{D})?(?![0-9:]))
 |(?P<year>(?<![0-9.,])(?P<yv>(?:19|20){D}{{2}})(?:(?P<yn>\s*년)|(?=[^\w]|$)))
 |(?P<md>(?<![0-9.,/-])(?P<m7>{D}{{1,2}})(?P<s7>[/.-])(?P<d7>{D}{{1,2}})(?![0-9]|[/.-][0-9]))
@@ -512,6 +538,17 @@ SPAN_RE = re.compile(rf'''
 NUM_ONLY_RE = re.compile(r'(?<![0-9.,])(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]+)?')
 WEEKDAY_RE = re.compile(r'(\s*\(\s*)([월화수목금토일])(요일)?(\s*\))|(\s*)([월화수목금토일])(요일)'
                         r'|(\s*\(\s*)(Mon|Tue|Wed|Thu|Fri|Sat|Sun)([a-z]*\.?)(\s*\))')
+# Level 2: English calendar words are replaced with other calendar words, and English and numeric dates
+# (March 3, 2027 / 3 March 2027 / 12/10/2026) with valid random dates.
+EN_WEEKDAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+CALENDAR_WORDS = {w.lower(): names for names in (EN_MONTHS, [m[:3] for m in EN_MONTHS], EN_WEEKDAY_NAMES,
+                                                 EN_WEEKDAYS) for w in names}
+CALENDAR_WORDS['sept'] = [m[:3] for m in EN_MONTHS]
+EN_DATE_RE = re.compile(rf'(?<![A-Za-z])(?P<mon>(?i:{EN_MON_RE}))(?P<p>\.?\s+)(?P<d>[0-9]{{1,2}})(?P<c>,?\s+)'
+                        rf'(?P<y>[0-9]{{4}})(?![0-9])'
+                        rf'|(?<![0-9])(?P<d2>[0-9]{{1,2}})(?P<p2>\s+)(?P<mon2>(?i:{EN_MON_RE}))(?P<c2>\.?,?\s+)'
+                        rf'(?P<y2>[0-9]{{4}})(?![0-9])')
+NUM_DATE_RE = re.compile(r'(?<![0-9.,/-])([0-9]{1,2})([/.-])([0-9]{1,2})\2([0-9]{4})(?![0-9])')
 
 
 def _is_ascii_word(c):
@@ -556,10 +593,14 @@ class DateNumberTransformer:
     # ---- per-document state
     def begin_doc(self):
         self.full_dates = []
+        self.day_first = [0, 0]      # votes from numeric dates: [month first, day first]
+        self.dmy = False
         self.dates = 0
         self.numbers_changed = 0
 
     def end_collect(self):
+        # 12/10/2026 is read as month first (US) unless the document's other numeric dates show day first.
+        self.dmy = self.day_first[1] > self.day_first[0]
         years = [d.year for d in self.full_dates]
         self.ref_year = max(set(years), key=years.count) if years else self.today.year
         self.months = {m for d in self.full_dates for m in ((d.month - 2) % 12 + 1, d.month, d.month % 12 + 1)}
@@ -577,7 +618,11 @@ class DateNumberTransformer:
             for m in SPAN_RE.finditer(t):
                 kind = m.lastgroup
                 parsed = self._parse(m, kind)
-                if parsed and kind in ('ymd', 'kymd', 'kym', 'en1', 'en2'):
+                if kind == 'mdy':
+                    a, b = int(m.group('a8')), int(m.group('b8'))
+                    if a > 12 or b > 12:
+                        self.day_first[a > 12] += 1
+                if parsed and kind in ('ymd', 'kymd', 'kym', 'en1', 'en2', 'mdy'):
                     self.full_dates.append(parsed)
             return fallback(t)
 
@@ -603,9 +648,11 @@ class DateNumberTransformer:
         if _is_ascii_word(prev) or _is_ascii_word(nxt) or (prev == '-' and _is_ascii_word(prev2)):
             return self.fallback(s), m.end()
 
+        if kind == 'num' and prev == '+':
+            return s, m.end()         # country code (+1, +44)
         if kind == 'time':
             return (s if self.active else self.fallback(s)), m.end()
-        if kind in ('ymd', 'kymd', 'kym', 'kmd', 'en1', 'en2'):
+        if kind in ('ymd', 'kymd', 'kym', 'kmd', 'en1', 'en2', 'mdy'):
             if not self.shift_on:
                 return self._numbers_in(s), m.end()
             return self._date(t, m, kind)
@@ -685,9 +732,17 @@ class DateNumberTransformer:
                 return datetime.date(int(g('y6')), _en_month(g('mon6')), int(g('d6')))
             if kind == 'md':
                 return datetime.date(self.ref_year, int(g('m7')), int(g('d7')))
+            if kind == 'mdy':
+                mo, da = int(g('a8')), int(g('b8'))
+                if self._day_first(mo, da):
+                    mo, da = da, mo
+                return datetime.date(int(g('y8')), mo, da)
         except (ValueError, AttributeError):
             return None
         return None
+
+    def _day_first(self, a, b):
+        return a > 12 or (b <= 12 and self.dmy)
 
     def _date(self, t, m, kind):
         d = self._parse(m, kind)
@@ -696,10 +751,10 @@ class DateNumberTransformer:
         nd = d + datetime.timedelta(days=self.shift)
         g = m.group
         mo_s, da_s = {'ymd': ('m1', 'd1'), 'kymd': ('m2', 'd2'), 'kym': ('m3', 'm3'), 'kmd': ('m4', 'd4'),
-                      'en1': ('d5', 'd5'), 'en2': ('d6', 'd6'), 'md': ('m7', 'd7')}[kind]
+                      'en1': ('d5', 'd5'), 'en2': ('d6', 'd6'), 'md': ('m7', 'd7'), 'mdy': ('a8', 'b8')}[kind]
         mo_o, da_o = g(mo_s), g(da_s)
         # Zero padding: pad if either original part starts with 0. ISO style (2026-12-10) pads when both have two digits.
-        padded = mo_o.startswith('0') or da_o.startswith('0') or (kind == 'ymd' and len(mo_o) == len(da_o) == 2)
+        padded = mo_o.startswith('0') or da_o.startswith('0') or (kind in ('ymd', 'mdy') and len(mo_o) == len(da_o) == 2)
         pad = lambda n, orig: str(n).zfill(2) if padded else str(n)
         if kind == 'ymd':
             rep = f"{nd.year}{g('s1')}{pad(nd.month, g('m1'))}{g('s1')}{pad(nd.day, g('d1'))}"
@@ -710,9 +765,12 @@ class DateNumberTransformer:
         elif kind == 'kmd':
             rep = f"{pad(nd.month, g('m4'))}{g('b4')}{pad(nd.day, g('d4'))}{g('c4')}"
         elif kind == 'en1':
-            rep = f"{_en_name(nd.month, g('mon5'))}{g('p5')}{pad(nd.day, g('d5'))}{g('c5')}{nd.year}"
+            rep = f"{_en_name(nd.month, g('mon5'))}{g('p5')}{pad(nd.day, g('d5'))}{_ord(nd.day, g('o5'))}{g('c5')}{nd.year}"
         elif kind == 'en2':
-            rep = f"{pad(nd.day, g('d6'))}{g('p6')}{_en_name(nd.month, g('mon6'))}{g('c6')}{nd.year}"
+            rep = f"{pad(nd.day, g('d6'))}{_ord(nd.day, g('o6'))}{g('p6')}{_en_name(nd.month, g('mon6'))}{g('c6')}{nd.year}"
+        elif kind == 'mdy':
+            x, y = (nd.day, nd.month) if self._day_first(int(g('a8')), int(g('b8'))) else (nd.month, nd.day)
+            rep = f"{pad(x, g('a8'))}{g('s8')}{pad(y, g('b8'))}{g('s8')}{nd.year}"
         else:  # md
             rep = f"{pad(nd.month, g('m7'))}{g('s7')}{pad(nd.day, g('d7'))}"
         self.dates += 1
@@ -731,6 +789,11 @@ class DateNumberTransformer:
                 rep += w.group(8) + EN_WEEKDAYS[nd.weekday()] + w.group(10) + w.group(11)
                 end = w.end()
         return rep, end
+
+
+def _ord(day, orig):
+    """The ordinal tail for day (10th -> 3rd) in the case of orig, or nothing if the original had none."""
+    return _case_like(_ordinal(day), orig) if orig else ''
 
 
 def _en_month(token):
@@ -1014,7 +1077,8 @@ class Pseudonymizer:
                 fake = self._en_name(name, rng, attempt)
             else:
                 fake = self._shape(name, rng)
-            if fake and fake not in used and fake != name and final_class(fake) == final_class(name):
+            if (fake and fake not in used and fake != name and final_class(fake) == final_class(name)
+                    and not (_hangul(name) and len(name) >= 3 and fake[1:] == name[1:])):    # given name differs
                 return fake
         return self._shape(name, self._rng('person:' + name, 999))
 
@@ -1044,6 +1108,7 @@ class Pseudonymizer:
         out = []
         for i, p in enumerate(parts):
             pool = lasts if (i == len(parts) - 1 and len(parts) > 1) else firsts
+            pool = [c for c in pool if c.lower() != p.lower()]      # no part may stay the same (John Smith -> John ...)
             # keep the width similar: pick among the candidates closest in length
             best = min(abs(len(c) - len(p)) for c in pool)
             cand = rng.choice([c for c in pool if abs(len(c) - len(p)) == best])
@@ -1233,6 +1298,20 @@ class Scrambler:
             rng = UNIT_RANGE[m.group(2)]
             num = f.year(m.group(1)) if rng is None else f.num_in_range(m.group(1), *rng)
             spans.append((m.start(), m.end(), num + m.group(2)))
+        for m in EN_DATE_RE.finditer(t):
+            g = m.group
+            if g('mon'):
+                rep = (f.name_like(g('mon'), CALENDAR_WORDS[g('mon').lower()]) + g('p')
+                       + f.num_in_range(g('d'), 1, 28) + g('c') + f.year(g('y')))
+            else:
+                rep = (f.num_in_range(g('d2'), 1, 28) + g('p2') + f.name_like(g('mon2'), CALENDAR_WORDS[g('mon2').lower()])
+                       + g('c2') + f.year(g('y2')))
+            spans.append((m.start(), m.end(), rep))
+        for m in NUM_DATE_RE.finditer(t):
+            a, sep, b, y = m.groups()
+            # 25/12/2026 is day first, 12/25/2026 month first; when both could be months, keep both under 13.
+            ra, rb = ((1, 28), (1, 12)) if int(a) > 12 else ((1, 12), (1, 28)) if int(b) > 12 else ((1, 12), (1, 12))
+            spans.append((m.start(), m.end(), f.num_in_range(a, *ra) + sep + f.num_in_range(b, *rb) + sep + f.year(y)))
         spans.sort()
         kept = []
         for sp in spans:                 # overlapping spans: keep the first one
@@ -1251,6 +1330,7 @@ class Scrambler:
         roles = dict(zip((p[0] for p in plan),
                          plan_roles([p[1] for p in plan], [p[2] for p in plan], self.rnd, can_len)))
         out, pos, si = [], 0, 0
+        last_num = None
         for m in TOKEN_RE.finditer(t):
             while si < len(spans) and spans[si][1] <= m.start():
                 s0, s1, rep = spans[si]
@@ -1272,11 +1352,30 @@ class Scrambler:
             if '가' <= c0 <= '힣':
                 new = f.hangul(len(tok), before, after, roles.get(m.start(), 'label')) or self.word(tok)
             elif c0.isascii() and c0.isalpha():
-                new = f.latin(tok)
+                low = tok.lower()
+                prev2 = t[m.start() - 2] if m.start() >= 2 else ''
+                if before in ("'", '’') and prev2.isalpha() and low in CONTRACTION_TAILS:
+                    new = tok                                          # CEO's, we're, isn't
+                elif before.isdigit() and low in ORDINAL_TAILS and last_num:
+                    new = _case_like(_ordinal(int(last_num)), tok)     # 3rd -> 7th
+                elif tok[0].isupper() and low in CALENDAR_WORDS:
+                    new = f.name_like(tok, CALENDAR_WORDS[low])        # Monday -> Friday
+                elif (after in ("'", '’') and len(tok) > 1 and low.endswith('n')
+                      and t[m.end() + 1:m.end() + 2] in ('t', 'T') and not t[m.end() + 2:m.end() + 3].isalpha()):
+                    new = f.latin(tok[:-1]) + tok[-1]                  # isn't -> don't, keeping the n of n't
+                else:
+                    new = f.latin(tok)
             elif after == '%' and len(tok) == 3 and before != '.':
                 new = '100'
             else:
-                new = f.digits(tok, after)
+                if (len(tok) == 4 and tok[:2] in ('19', '20') and before not in ('.', ',')
+                        and not re.match(r'[.,][0-9]', t[m.end():m.end() + 2])):
+                    new = f.year(tok)                                  # a year stays a plausible year
+                elif len(tok) <= 2 and t[m.end():m.end() + 2].lower() in ORDINAL_TAILS:
+                    new = f.num_in_range(tok, 1, 28)                   # 10th -> 23rd
+                else:
+                    new = f.digits(tok, after, nonzero=before == '+')
+                last_num = new
             out.append(new)
             self.changed += len(tok)
             pos = m.end()
