@@ -2,7 +2,7 @@
 """HTML 문서 비식별화 도구.
 
 레이아웃은 유지하고, 화면에 보이는 글자와 숨은 글자(툴팁, 대체 텍스트, 메타 정보 등)를
-무의미한 글자로 바꾼다. Python 3.9 이상, 표준 라이브러리만 사용한다.
+무의미한 글자로 바꾼다. Python 3.10 이상, 표준 라이브러리만 사용한다.
 
 동작 원칙
 - 글자 단위로 치환한다. 한글은 한글로, 영문은 같은 대소문자의 영문으로, 숫자는 숫자로,
@@ -1192,6 +1192,8 @@ def process(src, dst, args, seed, dn=None, ps=None):
 
 
 def main(argv=None):
+    if sys.version_info < (3, 10):
+        raise SystemExit('Python 3.10 이상이 필요하다.')
     if hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(errors='replace')
     ap = argparse.ArgumentParser(

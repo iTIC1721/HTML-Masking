@@ -1,7 +1,7 @@
 # Deidentify-HTML
 
 HTML 문서의 레이아웃은 유지하고 글자만 무의미한 글자로 바꾸는 비식별화 도구이다.
-Python 3.9 이상에서 표준 라이브러리만으로 동작한다.
+Python 3.10 이상에서 표준 라이브러리만으로 동작한다.
 
 ## 동작
 
@@ -86,7 +86,7 @@ python -m unittest discover -s tests -v
 ```
 
 표준 라이브러리 `unittest`만 사용한다. Faker 관련 테스트는 Faker가 설치되어 있을 때만 실행된다.
-GitHub Actions에서 Windows·macOS·Linux와 Python 3.9·3.13, Faker 설치 환경으로 실행한다.
+GitHub Actions에서 Windows·macOS·Linux와 Python 3.10·3.13, Faker 설치 환경으로 실행한다.
 
 ## 라이선스
 
