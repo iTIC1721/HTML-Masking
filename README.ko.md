@@ -13,11 +13,11 @@
 
 | 원문 | 1단계 |
 | :---: | :---: |
-| ![원문](docs/images/sample_report.png) | ![1단계](docs/images/level1.png) |
+| ![원문](docs/images/ko/sample_report.png) | ![1단계](docs/images/ko/level1.png) |
 | **2단계 (기본)** | **3단계** |
-| ![2단계](docs/images/level2.png) | ![3단계](docs/images/level3.png) |
+| ![2단계](docs/images/ko/level2.png) | ![3단계](docs/images/ko/level3.png) |
 
-<sub>예시 문서와 결과는 [`examples/`](examples)에 있다. 이름·연락처는 모두 가상의 값이다.</sub>
+<sub>예시 문서와 결과는 [`examples/ko/`](examples/ko)에 있다. 이름·연락처는 모두 가상의 값이다.</sub>
 
 ## 한눈에 보기
 

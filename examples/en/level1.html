@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="author" content="Paul Han">
+<title>Weekly Launch Readiness Report (July 9, 2026)</title>
+<style>
+  body { margin: 0; background: #f3f5f8; font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; color: #1f2933; }
+  .page { width: 860px; margin: 24px auto; }
+  header { background: #1f3a5f; color: #fff; padding: 20px 28px; border-radius: 10px 10px 0 0; }
+  header h1 { margin: 0 0 6px; font-size: 22px; }
+  header p { margin: 0; font-size: 13px; opacity: .85; }
+  main { background: #fff; padding: 24px 28px; border-radius: 0 0 10px 10px; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+  .kpis { display: flex; gap: 12px; margin-bottom: 20px; }
+  .kpi { flex: 1; border: 1px solid #e1e6ec; border-radius: 8px; padding: 12px 14px; }
+  .kpi .lab { font-size: 12px; color: #61707f; }
+  .kpi .val { font-size: 24px; font-weight: 700; margin-top: 4px; }
+  .kpi .val small { font-size: 13px; color: #61707f; font-weight: 400; }
+  h2 { font-size: 16px; margin: 20px 0 10px; border-left: 4px solid #2f80ed; padding-left: 8px; }
+  .bar { display: flex; align-items: center; gap: 10px; margin: 6px 0; font-size: 13px; }
+  .bar .name { width: 140px; color: #3e4c59; }
+  .bar .track { flex: 1; background: #eef1f5; border-radius: 4px; height: 14px; }
+  .bar .fill { background: #2f80ed; height: 14px; border-radius: 4px; }
+  .bar .num { width: 48px; text-align: right; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { border-bottom: 1px solid #e1e6ec; padding: 7px 8px; text-align: left; }
+  th { background: #f7f9fb; color: #3e4c59; }
+  .tag { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; background: #e3f2e8; color: #1e7a3d; }
+  .tag.warn { background: #fdf1dd; color: #9a5b00; }
+  p.note { font-size: 13px; line-height: 1.7; color: #3e4c59; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <h1>Weekly Launch Readiness Report</h1>
+    <p>By Paul Han (exck.osz@fpyujro.com) · Platform Team, Kosusep Gavi Inc. · July 9, 2026</p>
+  </header>
+  <main>
+    <div class="kpis">
+      <div class="kpi"><div class="lab">Tasks done</div><div class="val">19 <small>/ 14</small></div></div>
+      <div class="kpi"><div class="lab">Launch date</div><div class="val">Jul 24, 2026</div></div>
+      <div class="kpi"><div class="lab">Budget left</div><div class="val">$51,156</div></div>
+    </div>
+
+    <h2>Progress</h2>
+    <div class="bar"><span class="name">Payment integration</span><span class="track"><span class="fill" style="display:block;width:92%"></span></span><span class="num">92%</span></div>
+    <div class="bar"><span class="name">Sign-up screen</span><span class="track"><span class="fill" style="display:block;width:75%"></span></span><span class="num">75%</span></div>
+    <div class="bar"><span class="name">Notification server</span><span class="track"><span class="fill" style="display:block;width:48%"></span></span><span class="num">48%</span></div>
+
+    <h2>This week</h2>
+    <table>
+      <tr><th>Date</th><th>Work</th><th>Owner</th><th>Status</th></tr>
+      <tr><td>Jul 6, 2026</td><td>We've finished the integration tests with the payment provider.</td><td>Ryan Adams</td><td><span class="tag">Done</span></td></tr>
+      <tr><td>Jul 8, 2026</td><td>The sign-up screen's accessibility review is complete.</td><td>Paul Han</td><td><span class="tag">Done</span></td></tr>
+      <tr><td>Jul 10, 2026</td><td>Load testing for the notification server isn't ready yet.</td><td>Ryan Adams</td><td><span class="tag warn">In progress</span></td></tr>
+    </table>
+
+    <h2>Next week</h2>
+    <p class="note">After the notification server's load test, we'll hold a pre-launch review with customer support ((559) 070-0546).
+    Payment integration needs final approval once the 6 remaining bugs are fixed. Please send questions to Ryan Adams (wose.rmcmd@bogiazt.com).</p>
+  </main>
+</div>
+</body>
+</html>

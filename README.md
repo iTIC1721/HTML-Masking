@@ -13,11 +13,11 @@ It is a single file (`mask_html.py`) and needs only the standard library of Pyth
 
 | Original | Level 1 |
 | :---: | :---: |
-| ![Original](docs/images/sample_report.png) | ![Level 1](docs/images/level1.png) |
+| ![Original](docs/images/en/sample_report.png) | ![Level 1](docs/images/en/level1.png) |
 | **Level 2 (default)** | **Level 3** |
-| ![Level 2](docs/images/level2.png) | ![Level 3](docs/images/level3.png) |
+| ![Level 2](docs/images/en/level2.png) | ![Level 3](docs/images/en/level3.png) |
 
-<sub>The sample is a Korean document; it and the outputs are in [`examples/`](examples). All names and contact details are fictional.</sub>
+<sub>The sample and its outputs are in [`examples/en/`](examples/en) (a Korean sample is in [`examples/ko/`](examples/ko)). All names and contact details are fictional.</sub>
 
 ## At a glance
 
