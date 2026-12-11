@@ -1,28 +1,35 @@
 #!/usr/bin/env python3
-"""HTML 문서 비식별화 도구.
+"""HTML 문서를 레이아웃은 그대로 두고 내용은 알 수 없게 바꾸는 도구(로렘 입숨 방식).
 
-레이아웃은 유지하고, 화면에 보이는 글자와 숨은 글자(툴팁, 대체 텍스트, 메타 정보 등)를
-무의미한 글자로 바꾼다. Python 3.10 이상, 표준 라이브러리만 사용한다.
+원문에서 가져오는 것은 어절의 글자 수, 띄어쓰기·문장 부호의 위치, 태그 구조뿐이다.
+글은 원문과 무관한 자연스러운 채움 글로 바꾼다. Python 3.10 이상, 표준 라이브러리만 사용한다.
 
-동작 원칙
-- 글자 단위로 치환한다. 한글은 한글로, 영문은 같은 대소문자의 영문으로, 숫자는 숫자로,
-  그 밖의 문자(일본어, 한자, 키릴 문자 등)는 같은 문자 체계의 글자로 바꾼다.
-  공백, 문장 부호, 기호, 이모지는 그대로 두므로 글자 수와 줄바꿈이 원본과 같다.
-  영문은 좁은 글자(i, l, t 등), 보통 글자, 넓은 글자(m, w)끼리만 바꿔 비례폭 글꼴의 단어 폭을 유지한다.
-- 치환에 쓰는 글자는 그 문서에서 치환 대상인 글자 중에서 고른다. 문서에 내장된 폰트가
-  일부 글자만 담은 서브셋이어도 글자가 깨지지 않고, 원본 인코딩(cp949 등)으로도 저장된다.
-- 태그 구조, class, id, style 속성(막대 너비 등), 자원 주소(src, <link href>)는 바꾸지 않는다.
-- 링크 주소(<a href>, <form action> 등)는 scheme 과 #id 이동을 두고 글자를 바꾼다(--urls keep 으로 유지).
-- 견본 변환·가짜 이름은 --key 가 없으면 실행마다 새 비밀 값을 쓴다. 시드는 출력하지 않는다.
-- <script>, <style> 안의 내용은 바꾸지 않는다. 그 안에 남은 글자 수는 보고서에 경고로 표시한다.
+채움 글(--mode lorem, 기본)
+- 한글 어절은 같은 음절 수의 채움 어절로 바꾼다. 한자어처럼 보이는 가짜 명사에 받침에 맞는 조사를
+  붙이고, 문장 끝(. ? ! 앞)에는 서술어(~합니다 등, --style), 쉼표 앞에는 연결형(~하고 등)을 쓴다.
+  원문의 낱말·조사·어미는 남기지 않는다. Korem Ipsum(github.com/sei0/korem-ipsum)의 방식을 참고했다.
+- 숫자 바로 뒤의 한글(4건을)은 단위 명사(개, 명, 번 등)로 채운다.
+- 영문 낱말은 같은 글자 수의 로렘 입숨 낱말(dolor, amet 등)로 바꾸고 대문자 꼴(첫 글자, 전부)만 맞춘다.
+- 숫자는 자릿수만 같은 무작위 숫자로 바꾼다. 날짜(2026-12-10), 시각(14:30), 단위 숫자(12월, 3일)는
+  원문과 무관한 유효한 값으로 채운다.
+- 그 밖의 문자(일본어, 한자, 키릴 문자 등)는 같은 문자 체계의 글자로 한 글자씩 바꾼다.
+- 바꿔 넣는 한글 음절은 문서에 이미 쓰인 음절 중에서 고른다. 내장 글꼴이 일부 글자만 담은 서브셋이어도
+  글자가 깨지지 않는다(문서의 한글 음절이 200개 미만이면 확인하지 않는다).
+- --mode scramble 은 글자 단위 무작위 치환, --mode mask 는 같은 글자 반복(가가가, xxx)이다.
 
-치환 대상
+바꾸는 곳
 - 텍스트 노드(인라인 SVG의 <text> 포함), <title>, <textarea>
 - 속성: title, alt, aria-label, placeholder 등(--attrs 로 변경), 화면에 보이는 <input>의 value
 - <meta name="author|description|keywords|og:*..." content="...">
-- HTML 주석(기본: 치환, --comments 로 유지·삭제 선택)
+- 링크 주소(<a href>, <form action> 등): scheme(https://, mailto:)과 문서 안 이동(#id)은 두고 바꾼다.
 - 숫자 문자 참조(&#54620; 등). 이름 있는 엔티티(&amp;, &nbsp;)는 유지한다.
-- 선택: base64로 내장된 이미지(--images placeholder 일 때 같은 크기의 회색 그림으로 교체)
+- base64 내장 이미지: 같은 크기의 회색 그림으로 바꾼다(--images keep 으로 유지).
+- HTML 주석: 지운다(--comments 로 유지·치환 선택).
+
+바꾸지 않는 곳
+- 태그 구조, class, id, style 속성(막대 너비 등), 자원 주소(src, <link href>)
+- <script>, <style> 안의 내용. 남은 글자 수는 실행 결과에 경고로 표시한다. 스크립트 안의 문자열이
+  화면 문구인지 코드가 쓰는 데이터인지 정적으로 구분할 수 없어, 바꾸면 기능이 고장 날 수 있기 때문이다.
 
 사용 예
     python deidentify_html.py 보고서.html                     # 보고서_deid.html 생성
@@ -30,75 +37,25 @@
     python deidentify_html.py 문서폴더 -r -o 결과폴더 --anon-names
     python deidentify_html.py 보고서.html --keep "button,nav,.toc"   # 메뉴·버튼 글자 유지
     python deidentify_html.py 보고서.html --keep-words "요약,근거,@ui_words.txt"
-    python deidentify_html.py 보고서.html --only-terms "@names.txt"   # 지정한 단어만 치환
-    python deidentify_html.py 보고서.html --keep-classes digit        # 숫자는 유지
-    python deidentify_html.py 보고서.html --consistent                # 같은 단어 → 같은 가짜 단어
-    python deidentify_html.py 보고서.html --images placeholder --check "홍길동,A-1234"
+    python deidentify_html.py 보고서.html --style plain               # 문장 끝을 ~한다 꼴로
+    python deidentify_html.py 보고서.html --check "홍길동,A-1234"      # 남으면 종료 코드 1
 
-견본 변환(진짜 같은 견본 문서용, 선택)
-    python deidentify_html.py 보고서.html --sample                     # 날짜 이동 + 숫자 일관 치환
-    python deidentify_html.py 보고서.html --sample --md-dates          # 12/10 같은 짧은 날짜도 이동
-    python deidentify_html.py 폴더 -r --sample --key 비밀키            # 여러 문서·여러 실행에서 같은 변환
-- 날짜는 모두 같은 날수만큼 옮겨 날짜 사이 간격을 유지한다(Google Cloud DLP의 date shift 방식).
-  --keep-weekday 는 7의 배수만큼 옮겨 요일도 유지한다. 대신 요일 패턴이 남아 이동 사실이 드러날 수 있다.
-  날짜 바로 뒤의 요일 표기("(수)", "금요일", "(Wed)")가 원래 날짜와 맞으면 새 요일로 고친다.
-- 숫자는 --numbers consistent 이면 같은 숫자를 늘 같은 가짜 숫자로 바꾼다(자릿수·쉼표·소수 자릿수 유지).
-  --numbers scale 은 모든 숫자에 같은 배율을 곱해 비율을 유지하지만, 원래 숫자 하나를 알면 배율이 드러난다.
-- 퍼센트(85.71%)와 시각(14:30)은 그대로 둔다. 영문이 붙은 번호(V12, R-41)는 일반 치환을 따른다.
-- 날짜 간격과 숫자 관계가 남으므로 강한 비식별화가 아니다. 공개 배포보다 데모·견본·테스트 데이터용이다.
-- consistent 방식은 비율을 지키지 않으므로, 그래프 막대 길이(style)와 본문 숫자가 서로 맞지 않게 된다.
-- 짧은 날짜(12/10)는 분수(4/4)와 구분하기 어려워, 문서의 다른 날짜와 가까운 달(±1개월)일 때만 날짜로 본다.
-- --key 는 명령 기록에 남을 수 있다. 같은 변환을 재현할 수 있는 열쇠이므로 문서와 함께 공유하지 않는다.
-
-가짜 이름(가명 처리, 선택)
-    python deidentify_html.py 보고서.html --people @people.txt --orgs @orgs.txt --text keep \
-        --key 비밀키 --mapping-out map.json          # 이름만 가짜로, 나머지 글은 그대로
-    python deidentify_html.py 답변.txt --restore map.json   # 가짜 이름을 원래 이름으로 되돌림
-- 목록의 이름을 같은 글자 수의 그럴듯한 가짜 이름으로 바꾼다. Faker 가 설치되어 있으면 사람 이름에
-  쓰고, 없으면 내장 목록을 쓴다. 같은 --key 면 문서와 실행이 달라도 같은 가짜 이름이 된다.
-- 조직명은 법인 표기(주식회사, (주), Inc. 등)와 업종어(전자, 병원 등)를 유지하고 나머지를 바꾼다.
-  법인 표기를 뺀 이름(한빛전자)도 세 글자 이상이면 함께 바꾼다.
-- --name-variants 는 한국어 세 글자 이름의 성을 뺀 이름과 영문 이름·성 각각도 바꾼다.
-  "지원", "Grace" 같은 흔한 낱말과 겹칠 수 있어 기본으로 꺼 둔다.
-- 대응표(--mapping-out)는 원래 이름을 되찾는 열쇠다. 문서와 함께 공유하지 않는다.
-- --restore 는 가짜 이름과 같은 글자열을 모두 되돌린다. 가짜 이름이 우연히 일반 낱말과 같으면
-  그 낱말도 바뀌므로 결과를 확인한다.
-- 가짜 이름과 --numbers consistent 의 가짜 숫자는 마지막 소리의 받침 종류(없음, ㄹ, 그 밖)를 원래 값과
-  맞춘다. 뒤에 붙은 조사(이/가, 을/를, 으로/로)가 그대로 맞고, --restore 로 되돌려도 맞다.
-  대신 원래 이름의 마지막 받침 종류(세 가지 중 하나)는 드러난다. --numbers scale 은 맞추지 않는다.
-- 목록에 없는 이름은 찾지 못한다(이름 자동 탐지는 지원하지 않는다).
-
-개인정보 탐지(--detect, 선택)
-    python deidentify_html.py 보고서.html --detect all --text keep --mapping-out map.json
-- email, phone, rrn(주민·외국인등록번호), card, bizno(사업자등록번호), license(운전면허번호), ip 를
-  찾아 길이·구분 기호를 유지한 가짜 값으로 바꾼다. all 은 버전 번호와 겹치는 ip 를 뺀 전부다.
-- 카드번호는 Luhn, 사업자등록번호는 검증번호, 주민등록번호는 생년월일·성별 자리로 확인한 값만 바꾼다.
-  2020년 10월 이후 주민등록번호는 뒷자리가 임의번호라 체크섬으로 거르지 않는다.
-- 가짜 카드·주민·사업자번호는 검증 규칙을 일부러 어겨 실제 번호와 겹치지 않게 한다.
-- 탐지한 값은 실행 결과에 출력하지 않는다. 계좌·여권번호, 주소는 찾지 않는다.
-
-목록 인자(--keep, --keep-words, --only-terms, --check, --attrs, --people, --orgs)는 쉼표로 구분한다.
+목록 인자(--keep, --keep-words, --check, --attrs)는 쉼표로 구분한다.
 "@파일" 형식으로 주면 그 파일의 각 줄(또는 쉼표로 구분한 값)을 읽는다.
 
 한계
+- 레이아웃을 지키기 위해 어절 길이, 숫자 자릿수, 문장 부호 위치는 원문과 같다. 원본이나 양식을 아는
+  사람은 어떤 양식의 문서인지 알아볼 수 있다.
+- 영문은 글자 수는 같지만 글자 폭이 달라 비례폭 글꼴에서 줄바꿈이 조금 달라질 수 있다.
 - 정식 HTML 파서가 아니라 토크나이저 수준으로 처리한다. 닫는 태그가 생략된 요소는
   p, li, td 등 흔한 경우만 보정하므로, --keep 대상 요소는 닫는 태그가 있어야 정확하다.
-- 그림 안의 글자는 읽지 못한다. --images placeholder 로 내장 이미지를 가리거나,
-  외부 이미지는 보고서에 표시된 개수를 보고 따로 처리한다.
-- JavaScript가 실행 중에 넣는 글자와 CSS content 속성의 글자는 바꾸지 않는다. 스크립트 안의
-  문자열이 화면 문구인지 코드가 쓰는 데이터인지 정적으로 구분할 수 없어, 바꾸면 기능이 고장 날 수
-  있기 때문이다. 남은 글자 수는 보고서의 경고로 확인한다.
+- 그림 안의 글자는 읽지 못한다. 외부 이미지는 실행 결과에 표시된 개수를 보고 따로 처리한다.
 """
 import argparse
 import base64
 import codecs
-import datetime
-import hashlib
-import hmac
-import json
 import os
 import random
-import secrets
 import re
 import struct
 import sys
@@ -177,62 +134,227 @@ def char_key(c):
     return f'{script}-{case}'
 
 
-def key_class(key):
-    """--keep-classes 에 쓰는 분류 이름."""
-    if key == 'hangul' or key.startswith('HANGUL'):
-        return 'hangul'
-    if key.startswith('digit'):
-        return 'digit'
-    if key.startswith('latin') or key.startswith('LATIN'):
-        return 'latin'
-    if key.startswith('CJK'):
-        return 'cjk'
-    if key.startswith(('HIRAGANA', 'KATAKANA')):
-        return 'kana'
-    return 'other'
+
+
+# ---------------------------------------------------------------- 채움 글 생성(--mode lorem)
+# Korem Ipsum(github.com/sei0/korem-ipsum, MIT)의 방식을 참고했다. 한자어처럼 보이는 음절을
+# 조합해 가짜 명사를 만들고, 받침에 맞는 조사와 문장 끝 서술어를 붙인다. 낱말 목록은 직접 작성했다.
+# 원문에서 가져오는 것은 어절의 글자 수와 띄어쓰기·문장 부호 위치뿐이다.
+
+KO_HEAD = ('가감개거검결경계고공과관교구규기내노단대도동마명모문미반발방배변보복부분비사상생서선설성'
+           '소수시신실안양연영예완외운원유의이인자재전정제조주지진차참처체초추출통투특판평표하한해행현형화확회효후')
+KO_TAIL = ('가각값계과관구권규기단도량력로록료류률면명목물법부비사상서선성세소수순식실안업역용원율의자장적'
+           '전점정제지질집차책체축치칙표품학항형화회')
+KO_ONE = '값건곳길면방선수안양점축칸판표항틀폭층장몫'
+KO_ADV = {1: '더 또 잘 꼭 곧 및 등 각 총 약 즉 단'.split(),
+          2: '모두 다시 함께 바로 매우 특히 먼저 이미 아직 항상 다만 또한 주로 각각 서로 이제'.split(),
+          3: '그리고 하지만 따라서 그러나 그래서 실제로 대체로 무엇보다'.split()}
+KO_COUNTERS = '개명건번회차주장권배점위층호곳쪽편대'
+# 받침 종류(other, none, rieul)에 따라 고르는 조사. ㄹ받침은 '으로/로'에서만 받침 없음처럼 '로'를 쓴다.
+KO_PARTICLE_1 = [('은', '는', '은'), ('이', '가', '이'), ('을', '를', '을'), ('과', '와', '과'),
+                 ('의', '의', '의'), ('에', '에', '에'), ('도', '도', '도'), ('만', '만', '만')]
+KO_PARTICLE_2 = [('으로', '로', '로'), ('에서', '에서', '에서'), ('까지', '까지', '까지'), ('부터', '부터', '부터'),
+                 ('처럼', '처럼', '처럼'), ('보다', '보다', '보다'), ('에게', '에게', '에게'), ('마다', '마다', '마다')]
+KO_ENDINGS = {'formal': ['합니다', '됩니다', '입니다'], 'plain': ['한다', '된다', '이다'], 'polite': ['해요', '돼요']}
+KO_CONNECT = ['하고', '하며', '되어', '하여', '해서']
+LOREM_WORDS = (
+    'lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore '
+    'magna aliqua enim ad minim veniam quis nostrud exercitation ullamco laboris nisi aliquip ex ea commodo '
+    'consequat duis aute irure in reprehenderit voluptate velit esse cillum fugiat nulla pariatur excepteur sint '
+    'occaecat cupidatat non proident sunt culpa qui officia deserunt mollit anim id est laborum at vero eos '
+    'accusamus iusto odio dignissimos ducimus blanditiis praesentium voluptatum deleniti atque corrupti quos '
+    'dolores quas molestias excepturi obcaecati cupiditate provident similique mollitia animi dolorum fuga harum '
+    'quidem rerum facilis expedita distinctio nam libero tempore cum soluta nobis eligendi optio cumque nihil '
+    'impedit quo minus maxime placeat facere possimus omnis voluptas assumenda repellendus temporibus autem '
+    'quibusdam officiis debitis aut necessitatibus saepe eveniet voluptates repudiandae recusandae itaque earum '
+    'hic tenetur sapiente delectus reiciendis voluptatibus maiores alias perferendis doloribus asperiores repellat'
+).split()
+LOREM_BY_LEN = {}
+for _w in LOREM_WORDS:
+    LOREM_BY_LEN.setdefault(len(_w), []).append(_w)
+
+TOKEN_RE = re.compile(r'[가-힣]+|[A-Za-z]+|[0-9]+')
+DATE_YMD_RE = re.compile(r'(?<![0-9])([0-9]{4})([-./])([0-9]{1,2})\2([0-9]{1,2})(?![0-9])')
+TIME_RE = re.compile(r'(?<![0-9:])([0-9]{1,2}):([0-9]{2})(?::([0-9]{2}))?(?![0-9:])')
+KO_UNIT_RE = re.compile(r'(?<![0-9])([0-9]{1,4})(년|월|일|시|분|초)(?![가-힣])')
+UNIT_RANGE = {'년': None, '월': (1, 12), '일': (1, 28), '시': (0, 23), '분': (0, 59), '초': (0, 59)}
+SENTENCE_END = '.?!。'
+
+
+def final_class(word):
+    """마지막 한글 음절의 받침 종류(none, rieul, other). 한글로 끝나지 않으면 None."""
+    if not word or not 0xAC00 <= ord(word[-1]) <= 0xD7A3:
+        return None
+    jong = (ord(word[-1]) - 0xAC00) % 28
+    return 'none' if jong == 0 else 'rieul' if jong == 8 else 'other'
+
+
+def _pick_particle(noun, table, rng):
+    trio = rng.choice(table)
+    return trio[{'other': 0, 'none': 1, 'rieul': 2}[final_class(noun) or 'none']]
+
+
+class LoremFiller:
+    """원문과 무관한 자연스러운 채움 글로 같은 길이의 글자를 만든다."""
+
+    def __init__(self, rnd, style='formal'):
+        self.rnd = rnd
+        self.style = style
+        self.allowed = None          # 문서 글꼴에 있을 것으로 보는 한글 음절(문서에 쓰인 음절)
+        self.banned = set()          # 만들지 않을 낱말: 원문에 쓰인 낱말(우연히 원문이 드러나지 않게)
+        self.banned_terms = []       # 들어가면 안 되는 글자열: --check 단어
+        self.banned_years = set()    # 원문에 쓰인 연도
+
+    def set_allowed(self, syllables):
+        self.allowed = set(syllables) if len(syllables) >= 200 else None
+
+    def _ok(self, word):
+        if word in self.banned or any(t in word for t in self.banned_terms):
+            return False
+        return self.allowed is None or all(c in self.allowed for c in word)
+
+    def _retry(self, make, n):
+        for _ in range(40):
+            w = make()
+            if len(w) == n and self._ok(w):
+                return w
+        return None
+
+    def noun(self, n):
+        r = self.rnd
+        if n == 1:
+            return r.choice(KO_ONE)
+        mid = KO_HEAD + KO_TAIL
+        return r.choice(KO_HEAD) + ''.join(r.choice(mid) for _ in range(n - 2)) + r.choice(KO_TAIL)
+
+    def hangul(self, n, before, after):
+        """n 음절 어절. before/after 는 붙어 있는 앞·뒤 글자(문맥 판단용)."""
+        r = self.rnd
+        if before.isdigit():                                  # 4건을, 12개
+            def make():
+                c = r.choice(KO_COUNTERS)
+                if n == 1:
+                    return c
+                if n == 2:
+                    return c + _pick_particle(c, KO_PARTICLE_1, r)
+                return c + self.noun(n - 1)
+        elif before and not before.isspace() and before.isascii() and before.isalnum():  # PoC를
+            def make():
+                if n == 1:
+                    return r.choice(['을', '를', '이', '가', '은', '는', '의', '에', '도'])
+                if n == 2:
+                    return r.choice(['에서', '으로', '까지', '처럼', '보다', '에게'])
+                return self.plain(n)
+        elif after in SENTENCE_END and n >= 3:                # 문장 끝 서술어
+            def make():
+                end = r.choice(KO_ENDINGS[self.style])
+                if n - len(end) < 1:
+                    return self.plain(n)
+                return self.noun(n - len(end)) + end
+        elif after == ',' and n >= 3:                          # 쉼표 앞 연결형
+            def make():
+                return self.noun(n - 2) + r.choice(KO_CONNECT)
+        else:
+            def make():
+                return self.plain(n)
+        return self._retry(make, n)
+
+    def plain(self, n):
+        r = self.rnd
+        x = r.random()
+        if n in KO_ADV and x < (0.35 if n == 1 else 0.2 if n == 2 else 0.08):
+            return r.choice(KO_ADV[n])
+        if n == 1:
+            return r.choice(KO_ONE)
+        if n == 2:
+            if x < 0.6:
+                return self.noun(2)
+            stem = self.noun(1)
+            return stem + _pick_particle(stem, KO_PARTICLE_1, r)
+        if x < 0.75:
+            stem = self.noun(n - 1)
+            return stem + _pick_particle(stem, KO_PARTICLE_1, r)
+        if x < 0.9 and n >= 4:
+            stem = self.noun(n - 2)
+            return stem + _pick_particle(stem, KO_PARTICLE_2, r)
+        return self.noun(n)
+
+    def latin(self, word):
+        for _ in range(20):
+            w = self._latin(word)
+            if self._ok(w) and w.lower() not in self.banned:
+                return w
+        return w
+
+    def _latin(self, word):
+        r = self.rnd
+        n = len(word)
+        out, left = [], n
+        while left > 0:
+            take = left if left <= 13 else r.randint(4, 9)
+            if left - take in (1, 2, 3) and left > 13:
+                take = left - 4
+            cands = LOREM_BY_LEN.get(take)
+            out.append(r.choice(cands) if cands else ''.join(r.choice('aeiounrstl') for _ in range(take)))
+            left -= take
+        w = ''.join(out)[:n]
+        if word.isupper() and n > 1:
+            return w.upper()
+        if word[0].isupper():
+            return w[0].upper() + w[1:]
+        return w
+
+    def digits(self, s):
+        r = self.rnd
+        first = s[0] != '0' and len(s) > 1
+        for _ in range(10):
+            d = ''.join(str(r.randint(1 if (i == 0 and first) else 0, 9)) for i in range(len(s)))
+            if (d != s or len(s) == 1) and not any(t in d for t in self.banned_terms):
+                return d
+        return d
+
+    def num_in_range(self, orig, lo, hi):
+        """orig 와 자릿수가 같은 lo~hi 의 무작위 값(가능하면)."""
+        r = self.rnd
+        width = len(orig)
+        cands = [v for v in range(lo, hi + 1) if len(str(v)) == width or (orig.startswith('0') and len(str(v)) <= width)]
+        v = r.choice(cands) if cands else r.randint(lo, hi)
+        return str(v).zfill(width) if orig.startswith('0') else str(v)
+
+    def year(self, orig):
+        if len(orig) == 4:
+            years = [y for y in range(1980, 2031) if str(y) not in self.banned_years and str(y) != orig]
+            return str(self.rnd.choice(years))
+        return self.digits(orig)
 
 
 # ---------------------------------------------------------------- 치환기
 
 
 class Scrambler:
-    def __init__(self, mode, rnd, keep_classes=(), consistent=False, keep_words=(), only_terms=(),
-                 dates_numbers=None, pseudonyms=None, text_mode='scramble'):
+    """글자를 바꾼다. lorem: 원문과 무관한 자연스러운 채움 글(기본), scramble: 글자 단위 무작위, mask: 같은 글자 반복."""
+
+    def __init__(self, mode, rnd, keep_words=(), style='formal', check_terms=()):
         self.mode = mode
         self.rnd = rnd
-        self.keep_classes = set(keep_classes)
-        self.consistent = consistent or bool(only_terms)
         self.collecting = True
         self.seen = {}
         self.pools = {}
-        self.memo = {}
         self.changed = 0
         self.keep_re = _alternation(keep_words)
-        self.terms_re = _alternation(only_terms)
-        self.dn = dates_numbers if dates_numbers is not None and dates_numbers.active else None
-        self.ps = pseudonyms if pseudonyms is not None and pseudonyms.active else None
-        self.text_mode = text_mode
-        self.names = 0
-        if self.dn is not None:
-            self.dn.begin_doc()
-            self.dn.fallback = self._words
+        self.filler = LoremFiller(rnd, style)
+        self.filler.banned_terms = [t for t in check_terms if t]
+        self.doc_tokens = set()
 
     # 1차 실행(수집)이 끝난 뒤 호출한다.
     def finalize(self):
         self.collecting = False
-        if self.dn is not None:
-            self.dn.end_collect()
-        if self.ps is not None:
-            self.ps.finish_scan()
         warnings, small = [], []
         for key, chars in self.seen.items():
             pool = sorted(chars)
             if len(pool) < min(MIN_POOL, len(FALLBACK.get(key, ' ' * MIN_POOL))):
                 if key in FALLBACK:
                     pool = sorted(set(pool) | set(FALLBACK[key]))
-                    if key == 'hangul':
-                        warnings.append('한글 글자 종류가 적어 흔한 음절로 보충했다'
-                                        '(내장 폰트에 없으면 다른 글꼴로 표시될 수 있음).')
                 else:
                     # 위첨자·원 숫자·그리스 문자처럼 드문 글자는 폰트에 없는 글자를 만들지 않도록
                     # 문서에 있던 글자끼리만 섞는다(한 종류뿐이면 그대로 남는다).
@@ -240,11 +362,16 @@ class Scrambler:
             self.pools[key] = pool
         if small:
             warnings.append('종류가 적은 글자는 문서에 있던 글자끼리만 섞었다: ' + ', '.join(small))
+        hangul = self.seen.get('hangul', set())
+        self.filler.set_allowed(hangul)
+        self.filler.banned = self.doc_tokens
+        if self.mode == 'lorem' and hangul and self.filler.allowed is None:
+            warnings.append('문서에 쓰인 한글 음절이 적어(200개 미만) 내장 글꼴에 있는지 확인하지 않고 채움 글을 만들었다.')
         return warnings
 
     def char(self, c):
         key = char_key(c)
-        if key is None or key_class(key) in self.keep_classes:
+        if key is None:
             return c
         if self.collecting:
             self.seen.setdefault(key, set()).add(c)
@@ -258,44 +385,95 @@ class Scrambler:
         return new
 
     def word(self, w):
-        if self.collecting or not self.consistent:
-            return ''.join(self.char(c) for c in w)
-        if w not in self.memo:
-            self.memo[w] = ''.join(self.char(c) for c in w)
-        else:
-            self.changed += sum(1 for c in w if char_key(c))
-        return self.memo[w]
+        return ''.join(self.char(c) for c in w)
 
-    def _words(self, t):
-        if self.text_mode == 'keep' and self.terms_re is None:
-            return t
-        if self.terms_re is not None:
-            return self.terms_re.sub(lambda m: self.word(m.group()), t)
-        return WORD_RE.sub(lambda m: self.word(m.group()), t)
+    # ---- lorem
+    def _lorem(self, t):
+        f = self.filler
+        spans = []      # (시작, 끝, 바꿀 글): 날짜·시각·단위 숫자는 형식에 맞는 무작위 값
+        for m in DATE_YMD_RE.finditer(t):
+            rep = (f.year(m.group(1)) + m.group(2) + f.num_in_range(m.group(3), 1, 12) + m.group(2)
+                   + f.num_in_range(m.group(4), 1, 28))
+            spans.append((m.start(), m.end(), rep))
+        for m in TIME_RE.finditer(t):
+            rep = f.num_in_range(m.group(1), 0, 23) + ':' + f.num_in_range(m.group(2), 0, 59)
+            if m.group(3):
+                rep += ':' + f.num_in_range(m.group(3), 0, 59)
+            spans.append((m.start(), m.end(), rep))
+        for m in KO_UNIT_RE.finditer(t):
+            rng = UNIT_RANGE[m.group(2)]
+            num = f.year(m.group(1)) if rng is None else f.num_in_range(m.group(1), *rng)
+            spans.append((m.start(), m.end(), num + m.group(2)))
+        spans.sort()
+        kept = []
+        for sp in spans:                 # 겹치는 구간은 앞의 것만 쓴다
+            if not kept or sp[0] >= kept[-1][1]:
+                kept.append(sp)
+        spans = kept
+        out, pos, si = [], 0, 0
+        for m in TOKEN_RE.finditer(t):
+            while si < len(spans) and spans[si][1] <= m.start():
+                s0, s1, rep = spans[si]
+                si += 1
+                if s0 >= pos:
+                    out.append(self._other(t[pos:s0]))
+                    out.append(rep)
+                    self.changed += s1 - s0
+                    pos = s1
+            if m.start() < pos:
+                continue
+            if si < len(spans) and spans[si][0] <= m.start() < spans[si][1]:
+                continue
+            out.append(self._other(t[pos:m.start()]))
+            tok = m.group()
+            before = t[m.start() - 1] if m.start() else ''
+            after = t[m.end()] if m.end() < len(t) else ''
+            c0 = tok[0]
+            if '가' <= c0 <= '힣':
+                new = f.hangul(len(tok), before, after) or self.word(tok)
+            elif c0.isascii() and c0.isalpha():
+                new = f.latin(tok)
+            elif after == '%' and len(tok) == 3 and before != '.':
+                new = '100'
+            else:
+                new = f.digits(tok)
+            out.append(new)
+            self.changed += len(tok)
+            pos = m.end()
+        for s0, s1, rep in spans[si:]:
+            if s0 >= pos:
+                out.append(self._other(t[pos:s0]))
+                out.append(rep)
+                self.changed += s1 - s0
+                pos = s1
+        out.append(self._other(t[pos:]))
+        return ''.join(out)
+
+    def _other(self, s):
+        """한글·영문·숫자 밖의 글자(일본어, 한자, 키릴 문자 등)는 글자 단위로 바꾼다."""
+        return ''.join(self.char(c) if char_key(c) is not None else c for c in s)
 
     def _core(self, t):
-        if self.dn is None:
-            return self._words(t)
-        return self.dn.apply(t, self._words, self.collecting)
-
-    def _names(self, t):
-        if self.ps is None:
-            return self._core(t)
         if self.collecting:
-            self.ps.scan(t)
-        before = self.ps.replaced
-        out = self.ps.replace(t, self._core)
-        if self.collecting:
-            self.ps.replaced = before
-        else:
-            self.names += self.ps.replaced - before
-        return out
+            for c in t:
+                self.char(c)
+            for m in TOKEN_RE.finditer(t):
+                tok = m.group()
+                if tok.isdigit():
+                    if len(tok) == 4 and tok[:2] in ('19', '20'):
+                        self.filler.banned_years.add(tok)
+                else:
+                    self.doc_tokens.add(tok.lower() if tok.isascii() else tok)
+            return t
+        if self.mode == 'lorem':
+            return self._lorem(t)
+        return WORD_RE.sub(lambda m: self.word(m.group()), t)
 
     def _plain(self, t):
         if self.keep_re is None:
-            return self._names(t)
+            return self._core(t)
         parts = self.keep_re.split(t)
-        return ''.join(p if i % 2 else self._names(p) for i, p in enumerate(parts))
+        return ''.join(p if i % 2 else self._core(p) for i, p in enumerate(parts))
 
     def text(self, t):
         """엔티티를 보존하며 글자를 치환한다."""
@@ -309,7 +487,7 @@ class Scrambler:
 
     def _entity(self, m):
         body = m.group(1)
-        if not body.startswith('#') or self.terms_re is not None or self.text_mode == 'keep':
+        if not body.startswith('#'):
             return m.group(0)
         try:
             cp = int(body[2:], 16) if body[1] in 'xX' else int(body[1:])
@@ -322,678 +500,13 @@ class Scrambler:
         return f'&#x{ord(new):X};' if body[1] in 'xX' else f'&#{ord(new)};'
 
 
-# ---------------------------------------------------------------- 받침 종류(조사 맞춤)
-# 바꾼 말 뒤의 조사(이/가, 은/는, 을/를, 과/와, 으로/로)가 그대로 맞도록, 가짜 값의 마지막 소리를
-# 원래 값과 같은 받침 종류로 고른다. ㄹ받침은 '으로/로'에서 받침 없음과 같이 '로'를 쓰므로 따로 나눈다.
-DIGIT_FINAL = {'0': 'other', '1': 'rieul', '2': 'none', '3': 'other', '4': 'none',   # 영 일 이 삼 사
-               '5': 'none', '6': 'other', '7': 'rieul', '8': 'rieul', '9': 'none'}  # 오 육 칠 팔 구
-
-
-def final_class(word):
-    """마지막 한글 음절의 받침 종류(none, rieul, other). 한글로 끝나지 않으면 None."""
-    if not word or not 0xAC00 <= ord(word[-1]) <= 0xD7A3:
-        return None
-    jong = (ord(word[-1]) - 0xAC00) % 28
-    return 'none' if jong == 0 else 'rieul' if jong == 8 else 'other'
-
-
-def number_final_class(intpart, dec=''):
-    """숫자를 한국어로 읽을 때 마지막 소리의 받침 종류. 10, 200처럼 0으로 끝나면 십·백·천·만(받침 있음)."""
-    if dec:
-        return DIGIT_FINAL[dec[-1]]
-    digits = intpart.replace(',', '')
-    if not digits.strip('0') or digits.endswith('0'):
-        return 'other'
-    return DIGIT_FINAL[digits[-1]]
-
-
-# ---------------------------------------------------------------- 날짜·숫자 견본 변환
-
-EN_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August',
-             'September', 'October', 'November', 'December']
-EN_MON_RE = (r'(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|'
-             r'Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)')
-KO_WEEKDAYS = '월화수목금토일'
-EN_WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
-D = '[0-9]'
-SPAN_RE = re.compile(rf'''
- (?P<ymd>(?<![0-9])(?P<y1>{D}{{4}})(?P<s1>[-./])(?P<m1>{D}{{1,2}})(?P=s1)(?P<d1>{D}{{1,2}})(?![0-9]))
-|(?P<kymd>(?<![0-9])(?P<y2>{D}{{4}})(?P<a2>\s*년\s*)(?P<m2>{D}{{1,2}})(?P<b2>\s*월\s*)(?P<d2>{D}{{1,2}})(?P<c2>\s*일))
-|(?P<kym>(?<![0-9])(?P<y3>{D}{{4}})(?P<a3>\s*년\s*)(?P<m3>{D}{{1,2}})(?P<b3>\s*월))
-|(?P<kmd>(?<![0-9])(?P<m4>{D}{{1,2}})(?P<b4>\s*월\s*)(?P<d4>{D}{{1,2}})(?P<c4>\s*일))
-|(?P<en1>(?P<mon5>(?i:{EN_MON_RE}))(?P<p5>\.?\s+)(?P<d5>{D}{{1,2}})(?P<c5>,?\s+)(?P<y5>{D}{{4}})(?![0-9]))
-|(?P<en2>(?<![0-9])(?P<d6>{D}{{1,2}})(?P<p6>\s+)(?P<mon6>(?i:{EN_MON_RE}))(?P<c6>\.?,?\s+)(?P<y6>{D}{{4}})(?![0-9]))
-|(?P<time>(?<![0-9:])(?:[01]?{D}|2[0-3]):[0-5]{D}(?::[0-5]{D})?(?![0-9:]))
-|(?P<year>(?<![0-9.,])(?P<yv>(?:19|20){D}{{2}})(?:(?P<yn>\s*년)|(?=[^\w]|$)))
-|(?P<md>(?<![0-9.,/-])(?P<m7>{D}{{1,2}})(?P<s7>[/.-])(?P<d7>{D}{{1,2}})(?![0-9]|[/.-][0-9]))
-|(?P<num>(?<![0-9.,])(?:{D}{{1,3}}(?:,{D}{{3}})+|{D}+)(?:\.{D}+)?)
-''', re.X)
-NUM_ONLY_RE = re.compile(r'(?<![0-9.,])(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]+)?')
-WEEKDAY_RE = re.compile(r'(\s*\(\s*)([월화수목금토일])(요일)?(\s*\))|(\s*)([월화수목금토일])(요일)'
-                        r'|(\s*\(\s*)(Mon|Tue|Wed|Thu|Fri|Sat|Sun)([a-z]*\.?)(\s*\))')
-
-
-def _is_ascii_word(c):
-    return c.isascii() and (c.isalpha() or c == '_')
-
-
-class DateNumberTransformer:
-    """날짜를 같은 날수만큼 옮기고 숫자를 일관되게 바꾼다(견본용 변환).
-
-    매개변수는 문서 묶음 전체에서 한 번 정한다. 같은 --key 를 주면 실행할 때마다,
-    문서마다 같은 이동 날수와 같은 숫자 대응을 쓴다. 키가 없으면 실행마다 새 비밀 값을 만들어 쓴다
-    (--seed 만 준 경우에는 시드로 정한다).
-    """
-
-    def __init__(self, seed, key=None, shift_dates=False, shift_range=(-365, 365), keep_weekday=False,
-                 md_dates=False, numbers='random', today=None):
-        self.key = key
-        self.seed = seed
-        self.shift_on = shift_dates
-        self.md_dates = md_dates
-        self.numbers = numbers
-        self.today = today or datetime.date.today()
-        rng = self._rng('date-shift')
-        lo, hi = shift_range
-        choices = [d for d in range(lo, hi + 1) if abs(d) >= 7 and (not keep_weekday or d % 7 == 0)]
-        if not choices:
-            raise SystemExit('--date-shift-range 범위에 쓸 수 있는 날수가 없다(7일 미만은 제외, 요일 유지 시 7의 배수만).')
-        self.shift = rng.choice(choices)
-        r = self._rng('number-scale')
-        self.factor = r.choice([r.uniform(0.6, 0.85), r.uniform(1.15, 1.6)])
-        self.begin_doc()
-
-    def _rng(self, label):
-        if self.key is not None:
-            digest = hmac.new(self.key.encode('utf-8'), label.encode('utf-8'), hashlib.sha256).digest()
-            return random.Random(int.from_bytes(digest, 'big'))
-        return random.Random(f'{self.seed}:{label}')
-
-    # ---- 문서 단위 상태
-    def begin_doc(self):
-        self.full_dates = []
-        self.dates = 0
-        self.numbers_changed = 0
-
-    def end_collect(self):
-        years = [d.year for d in self.full_dates]
-        self.ref_year = max(set(years), key=years.count) if years else self.today.year
-        self.months = {m for d in self.full_dates for m in ((d.month - 2) % 12 + 1, d.month, d.month % 12 + 1)}
-        ref = max(set(self.full_dates), key=self.full_dates.count) if self.full_dates else \
-            datetime.date(self.ref_year, 7, 1)
-        self.year_delta = (ref + datetime.timedelta(days=self.shift)).year - ref.year
-
-    @property
-    def active(self):
-        return self.shift_on or self.numbers != 'random'
-
-    # ---- 변환
-    def apply(self, t, fallback, collecting):
-        if collecting:
-            for m in SPAN_RE.finditer(t):
-                kind = m.lastgroup
-                parsed = self._parse(m, kind)
-                if parsed and kind in ('ymd', 'kymd', 'kym', 'en1', 'en2'):
-                    self.full_dates.append(parsed)
-            return fallback(t)
-
-        out, pos = [], 0
-        while True:
-            m = SPAN_RE.search(t, pos)
-            if not m:
-                break
-            out.append(fallback(t[pos:m.start()]))
-            rep, end = self._span(t, m)
-            out.append(rep)
-            pos = end
-        out.append(fallback(t[pos:]))
-        return ''.join(out)
-
-    def _span(self, t, m):
-        kind = m.lastgroup
-        s = m.group()
-        prev = t[m.start() - 1] if m.start() else ''
-        nxt = t[m.end()] if m.end() < len(t) else ''
-        prev2 = t[m.start() - 2] if m.start() >= 2 else ''
-        # 영문이 붙은 번호(V12, R-41, 2nd)는 식별 번호로 보고 일반 치환에 맡긴다.
-        if _is_ascii_word(prev) or _is_ascii_word(nxt) or (prev == '-' and _is_ascii_word(prev2)):
-            return self.fallback(s), m.end()
-
-        if kind == 'time':
-            return (s if self.active else self.fallback(s)), m.end()
-        if kind in ('ymd', 'kymd', 'kym', 'kmd', 'en1', 'en2'):
-            if not self.shift_on:
-                return self._numbers_in(s), m.end()
-            return self._date(t, m, kind)
-        if kind == 'year':
-            if self.shift_on:
-                self.dates += 1
-                return str(int(m.group('yv')) + self.year_delta) + (m.group('yn') or ''), m.end()
-            return self._numbers_in(m.group('yv')) + (m.group('yn') or ''), m.end()
-        if kind == 'md':
-            mo, da = int(m.group('m7')), int(m.group('d7'))
-            if self.shift_on and self.md_dates and 1 <= mo <= 12 and 1 <= da <= 31 and mo in self.months:
-                return self._date(t, m, kind)
-            if m.group('s7') == '.':      # 날짜가 아니면 소수(88.5% 등)로 본다.
-                return self._number(s, t, m.end()), m.end()
-            first_end = m.start('s7')     # 42/49, 10-29: 앞 숫자만 처리하고 뒤 숫자는 다음 차례에
-            return self._number(m.group('m7'), t, first_end), first_end
-        return self._number(s, t, m.end()), m.end()
-
-    # 일반 치환(무작위 글자)으로 넘기는 함수. Scrambler 가 설정한다.
-    fallback = staticmethod(lambda s: s)
-
-    def _numbers_in(self, s):
-        if self.numbers == 'random':
-            return self.fallback(s)
-        return NUM_ONLY_RE.sub(lambda m: self._number(m.group(), s, m.end()), s)
-
-    def _number(self, s, t, end):
-        if self.numbers == 'random':
-            return self.fallback(s)
-        if t[end:end + 1] == '%' or t[end:end + 2] == ' %':
-            return s          # 퍼센트는 그래프 너비 등과 맞물리므로 그대로 둔다.
-        intpart, _, dec = s.partition('.')
-        commas = ',' in intpart
-        digits = intpart.replace(',', '')
-        self.numbers_changed += 1
-        if self.numbers == 'scale':
-            v = float(digits + ('.' + dec if dec else '')) * self.factor
-            nd = len(dec)
-            if v and round(v, nd) == 0:
-                v = 10 ** -nd
-            new = f'{v:,.{nd}f}' if commas else f'{v:.{nd}f}'
-            if digits.startswith('0') and len(digits) > 1 and not commas:
-                ip, _, dp = new.partition('.')
-                new = ip.zfill(len(digits)) + ('.' + dp if dp else '')
-            return new
-        # consistent: 같은 숫자는 늘 같은 가짜 숫자. 자릿수와 구분 기호를 유지한다.
-        # 읽을 때 마지막 소리의 받침 종류도 맞춰 뒤의 조사(3을/4를)가 어긋나지 않게 한다.
-        rng = self._rng('number:' + digits + '.' + dec)
-        want = number_final_class(digits, dec)
-        for _ in range(100):
-            if set(digits) == {'0'}:
-                nd_int = digits
-            else:
-                first = digits[0] if digits[0] == '0' else str(rng.randint(1, 9))
-                nd_int = first + ''.join(str(rng.randint(0, 9)) for _ in digits[1:])
-            new_dec = ''.join(str(rng.randint(0, 9)) for _ in dec)
-            if number_final_class(nd_int, new_dec) == want and (nd_int, new_dec) != (digits, dec):
-                break
-        if commas:
-            nd_int = f'{int(nd_int):,}'.rjust(len(intpart), '0') if nd_int[0] != '0' else intpart
-        return nd_int + ('.' + new_dec if dec else '')
-
-    def _parse(self, m, kind):
-        g = m.group
-        try:
-            if kind == 'ymd':
-                return datetime.date(int(g('y1')), int(g('m1')), int(g('d1')))
-            if kind == 'kymd':
-                return datetime.date(int(g('y2')), int(g('m2')), int(g('d2')))
-            if kind == 'kym':
-                return datetime.date(int(g('y3')), int(g('m3')), 15)
-            if kind == 'kmd':
-                return datetime.date(self.ref_year, int(g('m4')), int(g('d4')))
-            if kind == 'en1':
-                return datetime.date(int(g('y5')), _en_month(g('mon5')), int(g('d5')))
-            if kind == 'en2':
-                return datetime.date(int(g('y6')), _en_month(g('mon6')), int(g('d6')))
-            if kind == 'md':
-                return datetime.date(self.ref_year, int(g('m7')), int(g('d7')))
-        except (ValueError, AttributeError):
-            return None
-        return None
-
-    def _date(self, t, m, kind):
-        d = self._parse(m, kind)
-        if d is None:
-            return self._numbers_in(m.group()), m.end()
-        nd = d + datetime.timedelta(days=self.shift)
-        g = m.group
-        mo_s, da_s = {'ymd': ('m1', 'd1'), 'kymd': ('m2', 'd2'), 'kym': ('m3', 'm3'), 'kmd': ('m4', 'd4'),
-                      'en1': ('d5', 'd5'), 'en2': ('d6', 'd6'), 'md': ('m7', 'd7')}[kind]
-        mo_o, da_o = g(mo_s), g(da_s)
-        # 0 채우기: 원래 어느 한쪽이 0으로 시작하면 채운다. ISO 형식(2026-12-10)은 두 자리끼리면 채운다.
-        padded = mo_o.startswith('0') or da_o.startswith('0') or (kind == 'ymd' and len(mo_o) == len(da_o) == 2)
-        pad = lambda n, orig: str(n).zfill(2) if padded else str(n)
-        if kind == 'ymd':
-            rep = f"{nd.year}{g('s1')}{pad(nd.month, g('m1'))}{g('s1')}{pad(nd.day, g('d1'))}"
-        elif kind == 'kymd':
-            rep = f"{nd.year}{g('a2')}{pad(nd.month, g('m2'))}{g('b2')}{pad(nd.day, g('d2'))}{g('c2')}"
-        elif kind == 'kym':
-            rep = f"{nd.year}{g('a3')}{pad(nd.month, g('m3'))}{g('b3')}"
-        elif kind == 'kmd':
-            rep = f"{pad(nd.month, g('m4'))}{g('b4')}{pad(nd.day, g('d4'))}{g('c4')}"
-        elif kind == 'en1':
-            rep = f"{_en_name(nd.month, g('mon5'))}{g('p5')}{pad(nd.day, g('d5'))}{g('c5')}{nd.year}"
-        elif kind == 'en2':
-            rep = f"{pad(nd.day, g('d6'))}{g('p6')}{_en_name(nd.month, g('mon6'))}{g('c6')}{nd.year}"
-        else:  # md
-            rep = f"{pad(nd.month, g('m7'))}{g('s7')}{pad(nd.day, g('d7'))}"
-        self.dates += 1
-        end = m.end()
-        # 날짜 바로 뒤의 요일 표기가 원래 날짜의 요일과 맞으면 새 요일로 고친다.
-        w = WEEKDAY_RE.match(t, end)
-        if w and kind != 'kym':
-            if w.group(2) or w.group(6):
-                ko = w.group(2) or w.group(6)
-                if KO_WEEKDAYS.index(ko) == d.weekday():
-                    new = KO_WEEKDAYS[nd.weekday()]
-                    rep += (w.group(1) + new + (w.group(3) or '') + w.group(4)) if w.group(2) \
-                        else (w.group(5) + new + w.group(7))
-                    end = w.end()
-            elif w.group(9) and EN_WEEKDAYS.index(w.group(9)) == d.weekday():
-                rep += w.group(8) + EN_WEEKDAYS[nd.weekday()] + w.group(10) + w.group(11)
-                end = w.end()
-        return rep, end
-
-
-def _en_month(token):
-    t = token.lower()[:3]
-    return [m.lower()[:3] for m in EN_MONTHS].index(t) + 1
-
-
-def _en_name(month, orig):
-    full = EN_MONTHS[month - 1]
-    name = full if len(orig) > 3 and orig.lower() != 'sept' else full[:3]
-    if orig.isupper():
-        return name.upper()
-    return name
-
-
-# ---------------------------------------------------------------- 가짜 이름(가명)
-
-KO_SURNAMES = '김이박최정강조윤장임한오서신권황안송류전홍고문양손배백허남심노하곽성차주우구민진나엄채원천방공현'
-KO_GIVEN = ('민서지현준우윤도하은수영예진주원재성연혜승아유태동희경호철용석보미소나라다빈규건율시찬'
-            '세인정훈상혁기범종선별솔결담온')
-EN_FIRST = ['James', 'Mary', 'John', 'Linda', 'Robert', 'Susan', 'Michael', 'Karen', 'David', 'Nancy',
-            'Daniel', 'Laura', 'Paul', 'Emma', 'Mark', 'Alice', 'Kevin', 'Grace', 'Brian', 'Helen',
-            'Eric', 'Julia', 'Adam', 'Sara', 'Ryan', 'Clara', 'Owen', 'Nora', 'Ian', 'Eva']
-EN_LAST = ['Smith', 'Brown', 'Taylor', 'Wilson', 'Clark', 'Lewis', 'Walker', 'Hall', 'Young', 'King',
-           'Wright', 'Hill', 'Green', 'Baker', 'Adams', 'Nelson', 'Carter', 'Mitchell', 'Turner', 'Parker',
-           'Evans', 'Collins', 'Stewart', 'Morris', 'Cook', 'Bell', 'Murphy', 'Bailey', 'Cooper', 'Ward',
-           'Lee', 'Kim', 'Park', 'Choi', 'Moon', 'Han', 'Shin', 'Yoon', 'Kang', 'Lim']
-ORG_AFFIXES = ['주식회사', '유한회사', '재단법인', '사단법인', '(주)', '㈜', 'Co., Ltd.', 'Co.,Ltd.', 'Ltd.',
-               'Inc.', 'Inc', 'Corp.', 'Corporation', 'LLC', 'GmbH', 'Group', '그룹', '연구소', '연구원',
-               '병원', '의원', '치과', '대학교', '대학', '학교', '은행', '협회', '재단', '센터', '전자', '건설']
-LEGAL_FORMS = {'주식회사', '유한회사', '재단법인', '사단법인', '(주)', '㈜', 'Co., Ltd.', 'Co.,Ltd.', 'Ltd.',
-               'Inc.', 'Inc', 'Corp.', 'Corporation', 'LLC', 'GmbH'}
-LATIN_SYLLABLES = ['ka', 'ri', 'no', 've', 'ta', 'lu', 'mo', 'se', 'di', 'ra', 'ne', 'to', 'li', 'ma', 'ko',
-                   'ze', 'pa', 'vi', 'lo', 'ni', 'de', 'su', 'ga', 'ro']
-
-
-def _hangul(s):
-    return bool(s) and all(0xAC00 <= ord(c) <= 0xD7A3 for c in s)
-
-
-def _latin_name(s):
-    return bool(re.fullmatch(r"[A-Za-z][A-Za-z'.-]*(?: [A-Za-z][A-Za-z'.-]*)*", s))
-
-
-# ---------------------------------------------------------------- 개인정보 패턴 탐지(--detect)
-
-PII_LABELS = {'email': '이메일', 'phone': '전화번호', 'rrn': '주민·외국인등록번호', 'card': '카드번호',
-              'bizno': '사업자등록번호', 'license': '운전면허번호', 'ip': 'IP 주소'}
-PII_ALL = ('email', 'phone', 'rrn', 'card', 'bizno', 'license')     # ip 는 버전 번호와 겹쳐 따로 지정
-PII_RE = re.compile(r'''
- (?P<email>(?<![\w.+-])[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}(?![\w-]))
-|(?P<card>(?<![\d-])(?:[0-9]{4}[- ]?){3}[0-9]{4}(?![\d-])|(?<![\d-])[0-9]{4}[- ]?[0-9]{6}[- ]?[0-9]{5}(?![\d-]))
-|(?P<rrn>(?<![\d-])[0-9]{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12][0-9]|3[01])[- ]?[1-8][0-9]{6}(?![\d-]))
-|(?P<bizno>(?<![\d-])[0-9]{3}-[0-9]{2}-[0-9]{5}(?![\d-]))
-|(?P<license>(?<![\d-])[0-9]{2}-[0-9]{2}-[0-9]{6}-[0-9]{2}(?![\d-]))
-|(?P<phone>(?<![\d+])(?:\+82[- .]?(?:0?1[016789]|0?[2-6][0-9]?)|01[016789]|02|0[3-6][1-5]|070|050[0-9]?)
-           [- .)]?[0-9]{3,4}[- .]?[0-9]{4}(?![0-9])
-          |(?<![\d-])1[5-9][0-9]{2}-[0-9]{4}(?![\d-]))
-|(?P<ip>(?<![\d.])(?:(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\.){3}(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])(?![\d.]))
-''', re.X)
-PHONE_PREFIX_RE = re.compile(r'^(?:\+82[- .]?(?:0?1[016789]|0?2|0?[3-6][0-9])|01[016789]|02|0[3-6][1-5]|070|050[0-9]?|1[5-9][0-9]{2})')
-
-
-def _luhn_ok(digits):
-    total = 0
-    for i, ch in enumerate(reversed(digits)):
-        d = int(ch)
-        if i % 2:
-            d = d * 2 - 9 if d > 4 else d * 2
-        total += d
-    return total % 10 == 0
-
-
-def _bizno_ok(digits):
-    w = [1, 3, 7, 1, 3, 7, 1, 3, 5]
-    total = sum(int(digits[i]) * w[i] for i in range(9)) + int(digits[8]) * 5 // 10
-    return (10 - total % 10) % 10 == int(digits[9])
-
-
-def _rrn_ok(digits, today=None):
-    """생년월일과 성별 자리로 판단한다. 2020년 10월 이후 번호는 뒷자리가 임의번호라 체크섬을 쓰지 않는다."""
-    century = {'1': 1900, '2': 1900, '5': 1900, '6': 1900, '3': 2000, '4': 2000, '7': 2000, '8': 2000}
-    try:
-        born = datetime.date(century[digits[6]] + int(digits[:2]), int(digits[2:4]), int(digits[4:6]))
-    except (KeyError, ValueError):
-        return False
-    return born <= (today or datetime.date.today())
-
-
-def _rrn_old_checksum_ok(digits):
-    w = [2, 3, 4, 5, 6, 7, 8, 9, 2, 3, 4, 5]
-    return (11 - sum(int(digits[i]) * w[i] for i in range(12)) % 11) % 10 == int(digits[12])
-
-
-def pii_valid(kind, value):
-    digits = re.sub(r'[^0-9]', '', value)
-    if kind == 'card':
-        return _luhn_ok(digits)
-    if kind == 'bizno':
-        return _bizno_ok(digits)
-    if kind == 'rrn':
-        return _rrn_ok(digits)
-    return True
-
-
-def _redigit(value, rng, start=0, first_nonzero=False):
-    """start 위치부터 숫자만 무작위 숫자로 바꾼다(구분 기호 유지)."""
-    out, first = list(value), True
-    for i in range(start, len(out)):
-        if out[i].isdigit():
-            out[i] = str(rng.randint(1 if (first and first_nonzero) else 0, 9))
-            first = False
-    return ''.join(out)
-
-
-def fake_pii(kind, value, rng):
-    """형식(길이·구분 기호)을 유지한 가짜 값. 실제로 쓰일 수 있는 번호가 되지 않도록 검증 규칙을 일부러 어긴다."""
-    if kind == 'email':
-        local, _, domain = value.partition('@')
-        labels = domain.split('.')
-
-        def word(s):
-            return ''.join(rng.choice('abcdefghijklmnopqrstuvwxyz') if c.isalpha() and c.islower()
-                           else rng.choice('ABCDEFGHIJKLMNOPQRSTUVWXYZ') if c.isalpha()
-                           else str(rng.randint(0, 9)) if c.isdigit() else c for c in s)
-        return word(local) + '@' + '.'.join([word(lb) for lb in labels[:-1]] + labels[-1:])
-    if kind == 'phone':
-        m = PHONE_PREFIX_RE.match(value)
-        return _redigit(value, rng, m.end() if m else 0, first_nonzero=True)
-    digits_at = [i for i, c in enumerate(value) if c.isdigit()]
-    for _ in range(200):
-        if kind == 'rrn':
-            born = datetime.date(1950, 1, 1) + datetime.timedelta(days=rng.randint(0, 20000))
-            g = value[digits_at[6]]
-            g = rng.choice('12' if g in '12' else '34' if g in '34' else '56' if g in '56' else '78')
-            if born.year >= 2000 and g in '1256':
-                g = str(int(g) + 2)
-            if born.year < 2000 and g in '3478':
-                g = str(int(g) - 2)
-            new_digits = born.strftime('%y%m%d') + g + ''.join(str(rng.randint(0, 9)) for _ in range(6))
-            ok = not _rrn_old_checksum_ok(new_digits)
-        elif kind == 'card':
-            new_digits = value[digits_at[0]] + ''.join(str(rng.randint(0, 9)) for _ in digits_at[1:])
-            ok = not _luhn_ok(new_digits)
-        elif kind == 'bizno':
-            new_digits = ''.join(str(rng.randint(0, 9)) for _ in digits_at)
-            ok = new_digits[0] != '0' and not _bizno_ok(new_digits)
-        elif kind == 'license':
-            new_digits = str(rng.randint(11, 28)) + ''.join(str(rng.randint(0, 9)) for _ in digits_at[2:])
-            ok = True
-        elif kind == 'ip':
-            octets = value.split('.')
-            return '.'.join(str(rng.randint(10 ** (len(o) - 1) if len(o) > 1 else 0,
-                                            min(255, 10 ** len(o) - 1))) for o in octets)
-        else:
-            return _redigit(value, rng)
-        if ok:
-            break
-    out = list(value)
-    for i, d in zip(digits_at, new_digits):
-        out[i] = d
-    return ''.join(out)
-
-
-def term_pattern(t):
-    """대응표의 글자열을 찾는 정규식. 영문·숫자로 시작하거나 끝나면 단어 경계를 둔다."""
-    p = re.escape(t)
-    if t[:1].isascii() and t[:1].isalnum():
-        p = r'(?<![A-Za-z0-9])' + p
-    if t[-1:].isascii() and t[-1:].isalnum():
-        p = p + r'(?![A-Za-z0-9])'
-    return p
-
-
-class Pseudonymizer:
-    """사람 이름·조직명 목록을 같은 글자 수의 그럴듯한 가짜 이름으로 바꾼다.
-
-    가짜 이름은 비밀 키와 원래 이름으로 정하므로, 같은 키면 문서와 실행이 달라도 같다.
-    Faker 가 설치되어 있으면 사람 이름에 쓰고, 없으면 내장 목록을 쓴다.
-    """
-
-    def __init__(self, seed, key=None, people=(), orgs=(), variants=False, detect=()):
-        self.seed, self.key = seed, key
-        self.detect = set(detect)
-        self.found = {}              # 탐지 종류 → 탐지한 원래 값 개수
-        self._dirty = False
-        self.mapping = {}            # 원래 → 가짜
-        self.kind = {}               # 원래 → person / org
-        self.replaced = 0
-        try:
-            import faker  # noqa: F401
-            self.faker = True
-        except ImportError:
-            self.faker = False
-        originals = set(people) | set(orgs)
-        used = set(originals)
-        for name in sorted(set(people), key=len, reverse=True):
-            self._add(name, self._person(name, used), 'person', used)
-        org_parts = {}
-        for name in sorted(set(orgs), key=len, reverse=True):
-            if name not in self.mapping:
-                fake, parts = self._org(name, used)
-                self._add(name, fake, 'org', used)
-                org_parts[name] = parts
-        if variants:     # 이름 일부: 흔한 낱말(지원, Grace 등)과 겹칠 수 있어 선택 기능이다.
-            for name in sorted(set(people), key=len, reverse=True):
-                fake = self.mapping[name]
-                if _hangul(name) and len(name) == 3 and len(fake) == 3:
-                    self._variant(name[1:], fake[1:], originals)          # 성을 뺀 이름(원배 씨)
-                elif _latin_name(name) and ' ' in name and len(name.split()) == len(fake.split()):
-                    for a, b in zip(name.split(), fake.split()):
-                        if len(a) >= 2:
-                            self._variant(a, b, originals)                # 영문 이름·성 각각
-        # 법인 표기를 뺀 조직명(주식회사 한빛전자 → 한빛전자). 흔한 낱말과 겹치지 않게 세 글자 이상만.
-        for name, (pre, core, suf, fpre, fcore, fsuf) in org_parts.items():
-            if pre in LEGAL_FORMS and len((core + suf).strip()) >= 3:
-                self._variant((core + suf).strip(), (fcore + fsuf).strip(), originals, 'org')
-            if suf in LEGAL_FORMS and len((pre + core).strip()) >= 3:
-                self._variant((pre + core).strip(), (fpre + fcore).strip(), originals, 'org')
-        self.rebuild()
-
-    def rebuild(self):
-        terms = sorted(self.mapping, key=len, reverse=True)
-        self.regex = re.compile('|'.join(term_pattern(t) for t in terms)) if terms else None
-        self._dirty = False
-
-    @property
-    def active(self):
-        return bool(self.mapping) or bool(self.detect)
-
-    def scan(self, t):
-        """개인정보 패턴을 찾아 대응표에 더한다(1차 수집 단계에서 호출)."""
-        if not self.detect:
-            return
-        used = set(self.mapping) | set(self.mapping.values())
-        for m in PII_RE.finditer(t):
-            kind, value = m.lastgroup, m.group()
-            if kind not in self.detect or value in self.mapping or not pii_valid(kind, value):
-                continue
-            for attempt in range(50):
-                fake = fake_pii(kind, value, self._rng(kind + ':' + value, attempt))
-                if fake not in used and fake != value:
-                    break
-            self.mapping[value] = fake
-            self.kind[value] = kind
-            used.update((value, fake))
-            self.found[kind] = self.found.get(kind, 0) + 1
-            self._dirty = True
-
-    def finish_scan(self):
-        if self._dirty:
-            self.rebuild()
-
-    def _add(self, name, fake, kind, used):
-        self.mapping[name] = fake
-        self.kind[name] = kind
-        used.add(fake)
-
-    def _variant(self, part, fake_part, originals, kind='person'):
-        if part not in self.mapping and part not in originals and fake_part not in self.mapping.values():
-            self.mapping[part] = fake_part
-            self.kind[part] = kind
-
-    def _rng(self, label, attempt):
-        label = f'{label}#{attempt}'
-        if self.key is not None:
-            digest = hmac.new(self.key.encode('utf-8'), label.encode('utf-8'), hashlib.sha256).digest()
-            return random.Random(int.from_bytes(digest, 'big'))
-        return random.Random(f'{self.seed}:{label}')
-
-    def _person(self, name, used):
-        for attempt in range(200):
-            rng = self._rng('person:' + name, attempt)
-            if _hangul(name):
-                fake = self._ko_name(len(name), rng, attempt)
-            elif _latin_name(name):
-                fake = self._en_name(name, rng, attempt)
-            else:
-                fake = self._shape(name, rng)
-            if fake and fake not in used and fake != name and final_class(fake) == final_class(name):
-                return fake
-        return self._shape(name, self._rng('person:' + name, 999))
-
-    def _ko_name(self, n, rng, attempt):
-        if self.faker and attempt < 100:
-            from faker import Faker
-            f = Faker('ko_KR')
-            f.seed_instance(rng.getrandbits(64))
-            for _ in range(30):
-                cand = f.last_name() + f.first_name()
-                if len(cand) == n:
-                    return cand
-        if n < 2:
-            return rng.choice(KO_GIVEN)
-        return rng.choice(KO_SURNAMES) + ''.join(rng.choice(KO_GIVEN) for _ in range(n - 1))
-
-    def _en_name(self, name, rng, attempt):
-        parts = name.split()
-        if self.faker and attempt < 100:
-            from faker import Faker
-            f = Faker('en_US')
-            f.seed_instance(rng.getrandbits(64))
-            firsts = [f.first_name() for _ in range(20)]
-            lasts = [f.last_name() for _ in range(20)]
-        else:
-            firsts, lasts = EN_FIRST, EN_LAST
-        out = []
-        for i, p in enumerate(parts):
-            pool = lasts if (i == len(parts) - 1 and len(parts) > 1) else firsts
-            # 폭을 비슷하게: 글자 수 차이가 가장 작은 후보 중에서 고른다.
-            best = min(abs(len(c) - len(p)) for c in pool)
-            cand = rng.choice([c for c in pool if abs(len(c) - len(p)) == best])
-            out.append(cand.upper() if p.isupper() and len(p) > 1 else cand)
-        return ' '.join(out)
-
-    def _org(self, name, used):
-        prefix, core, suffix = '', name, ''
-        for a in sorted(ORG_AFFIXES, key=len, reverse=True):
-            if core.startswith(a) and len(core) > len(a):
-                prefix, core = core[:len(a)], core[len(a):]
-                break
-        for a in sorted(ORG_AFFIXES, key=len, reverse=True):
-            if core.endswith(a) and len(core) > len(a):
-                core, suffix = core[:-len(a)], core[-len(a):]
-                break
-        lead = core[:len(core) - len(core.lstrip())]
-        trail = core[len(core.rstrip()):]
-        body = core.strip()
-        for attempt in range(200):
-            fcore = lead + self._shape(body, self._rng('org:' + name, attempt)) + trail
-            fake = prefix + fcore + suffix
-            if fake not in used and fake != name and final_class(fake) == final_class(name):
-                break
-        return fake, (prefix, core, suffix, prefix, fcore, suffix)
-
-    def _shape(self, s, rng):
-        """글자 수와 문자 체계를 유지한 그럴듯한 단어를 만든다(조직명 핵심어 등)."""
-        out, i = [], 0
-        while i < len(s):
-            c = s[i]
-            if 0xAC00 <= ord(c) <= 0xD7A3:
-                out.append(rng.choice(KO_GIVEN + KO_SURNAMES))
-                i += 1
-            elif c.isascii() and c.isalpha():
-                j = i
-                while j < len(s) and s[j].isascii() and s[j].isalpha():
-                    j += 1
-                word = ''
-                while len(word) < j - i:
-                    word += rng.choice(LATIN_SYLLABLES)
-                word = word[:j - i]
-                orig = s[i:j]
-                if orig.isupper():
-                    word = word.upper()
-                elif orig[0].isupper():
-                    word = word[0].upper() + word[1:]
-                out.append(word)
-                i = j
-            elif c.isdigit():
-                out.append(str(rng.randint(0, 9)))
-                i += 1
-            else:
-                out.append(c)
-                i += 1
-        return ''.join(out)
-
-    def replace(self, t, other):
-        """목록의 이름은 가짜 이름으로, 나머지 구간은 other 로 처리한다."""
-        if self.regex is None:
-            return other(t)
-        out, pos = [], 0
-        for m in self.regex.finditer(t):
-            out.append(other(t[pos:m.start()]))
-            out.append(self.mapping[m.group()])
-            self.replaced += 1
-            pos = m.end()
-        out.append(other(t[pos:]))
-        return ''.join(out)
-
-    def save(self, path):
-        data = {'note': '원래 값과 가짜 값의 대응표다. 원래 값을 되찾는 열쇠이므로 문서와 함께 공유하지 않는다.'}
-        group = {'person': 'people', 'org': 'orgs'}
-        for k, v in self.mapping.items():
-            data.setdefault(group.get(self.kind[k], self.kind[k]), {})[k] = v
-        Path(path).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding='utf-8')
-
-
-def restore_text(text, mapping):
-    """가짜 이름을 원래 이름으로 되돌린다(긴 것부터)."""
-    reverse = {}
-    for group, pairs in mapping.items():
-        if isinstance(pairs, dict):
-            for orig, fake in pairs.items():
-                reverse[fake] = orig
-    if not reverse:
-        return text, 0
-    terms = sorted(reverse, key=len, reverse=True)
-    rx = re.compile('|'.join(term_pattern(t) for t in terms))
-    count = len(rx.findall(text))
-    return rx.sub(lambda m: reverse[m.group()], text), count
-
-
 def _alternation(words):
     words = sorted({w for w in words if w}, key=len, reverse=True)
     if not words:
         return None
     return re.compile('(' + '|'.join(re.escape(w) for w in words) + ')')
+
+
 
 
 # ---------------------------------------------------------------- 선택자(--keep)
@@ -1343,68 +856,50 @@ def visible_count(s, term):
     return DATA_URI_RE.sub('', s).count(term)
 
 
-def process(src, dst, args, seed, dn=None, ps=None):
+def process(src, dst, args, seed):
     html, enc = read_html(src, args.encoding)
     stats = Stats()
     if args.images == 'placeholder':
         html = replace_images(html, stats)
 
-    sc = Scrambler(args.mode, random.Random(seed), args.keep_classes, args.consistent,
-                   args.keep_words, args.only_terms, dn, ps, args.text)
-    transform(html, sc, args, Stats())          # 1차: 치환할 글자 수집
+    sc = Scrambler(args.mode, random.Random(seed), args.keep_words, args.style, args.check)
+    transform(html, sc, args, Stats())          # 1차: 문서에 쓰인 글자 수집
     warnings = sc.finalize()
     result = transform(html, sc, args, stats)   # 2차: 치환
 
-    if sc.dn is not None:
-        warnings.append(f'견본 변환: 날짜 {sc.dn.dates}개를 같은 날수만큼 옮기고 숫자 {sc.dn.numbers_changed}개를 바꿨다. '
-                        '날짜 간격과 같은 숫자끼리의 관계가 남으므로 강한 비식별화가 아니다.')
-        if args.numbers == 'scale':
-            warnings.append('--numbers scale: 원래 숫자 하나를 아는 사람은 배율을 계산해 나머지 숫자를 되살릴 수 있다.')
-    if sc.ps is not None:
-        found = ', '.join(f'{PII_LABELS[k]} {n}개' for k, n in sorted(sc.ps.found.items()))
-        warnings.append(f'가짜 값: 목록의 이름과 탐지한 값 {sc.names}곳을 바꿨다'
-                        + (f'(지금까지 탐지: {found})' if found else '')
-                        + ('. 이름은 Faker 사용.' if sc.ps.faker else '.'))
     if args.images == 'keep':
         n_img = len(re.findall(r'data:image/(?!svg)', html, re.I))
         if n_img:
-            warnings.append(f'내장 이미지 {n_img}개를 바꾸지 않았다. 그림 안에 글자가 있으면 --images placeholder 를 쓴다.')
+            warnings.append(f'내장 이미지 {n_img}개를 바꾸지 않았다(--images keep).')
     if stats.images_unknown:
         warnings.append(f'크기를 읽지 못한 이미지 {stats.images_unknown}개는 300x150 그림으로 바꿨다.')
     if stats.external_resources:
         warnings.append(f'외부 자원 주소(src, <link href> 등) {stats.external_resources}개는 화면이 깨지지 않도록 '
-                        '바꾸지 않았다. 주소에 이름 등이 들어 있으면 따로 확인한다.')
+                        '바꾸지 않았다. 그림이나 주소에 정보가 있으면 따로 확인한다.')
     if stats.urls:
         warnings.append(f'링크 주소(<a href> 등) {stats.urls}개의 글자를 바꿨다(링크는 동작하지 않음, --urls keep 으로 유지).')
     if stats.raw_letters:
         warnings.append(f'<script>/<style> 안의 비ASCII 글자 {stats.raw_letters}자는 바꾸지 않았다(UI 문구, CSS content 등).')
 
     checks = []
-    named = [k for k in ps.mapping if ps.kind[k] in ('person', 'org')] if ps is not None else []
-    for term in args.check + args.only_terms + named:
+    for term in args.check:
         if term not in [c[0] for c in checks]:
             checks.append((term, visible_count(result, term)))
-    # 탐지한 값은 개인정보이므로 화면에 출력하지 않고 남은 개수만 알린다.
-    detected = [k for k in ps.mapping if ps.kind[k] not in ('person', 'org')] if ps is not None else []
-    leftover = sum(1 for k in detected if visible_count(result, k))
 
     if not args.dry_run:
         dst.parent.mkdir(parents=True, exist_ok=True)
         dst.write_bytes(result.encode(enc, errors='xmlcharrefreplace'))
 
     print(f'\n[{src.name}] -> {dst if not args.dry_run else "(dry-run, 저장 안 함)"}')
-    print(f'  인코딩 {enc}, 치환한 글자 {sc.changed:,}자, 속성 {stats.attrs}개, '
+    print(f'  인코딩 {enc}, 바꾼 글자 {sc.changed:,}자, 속성 {stats.attrs}개, '
           f'주석 {stats.comments}개, 이미지 {stats.images}개, 유지 영역 {stats.kept_regions}개')
     if len(result) != len(html):
-        print(f'  문서 길이 {len(html):,} -> {len(result):,}자(이미지·주석·날짜 처리로 달라짐)')
+        print(f'  문서 길이 {len(html):,} -> {len(result):,}자(이미지·주석 처리로 달라짐)')
     for w in warnings:
         print('  경고:', w)
     for term, cnt in checks:
         print(f'  확인: "{term}" {cnt}회 남음' + ('' if cnt == 0 else '  <-- 확인 필요'))
-    if detected:
-        print(f'  확인: 탐지한 값 {len(detected)}종 중 {leftover}종이 결과에 남음'
-              + ('' if leftover == 0 else '  <-- <script> 안 등 바꾸지 않는 곳에 있음. 확인 필요'))
-    return all(cnt == 0 for _, cnt in checks) and leftover == 0
+    return all(cnt == 0 for _, cnt in checks)
 
 
 def main(argv=None):
@@ -1413,7 +908,7 @@ def main(argv=None):
     if hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(errors='replace')
     ap = argparse.ArgumentParser(
-        description='HTML 문서 비식별화: 레이아웃은 유지하고 글자를 무의미한 글자로 바꾼다.',
+        description='HTML 문서의 레이아웃은 그대로 두고 내용은 알 수 없게 바꾼다(로렘 입숨 방식).',
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog='자세한 설명은 이 파일 맨 위의 설명을 본다. 목록 인자는 쉼표로 구분하고 "@파일"로 읽을 수 있다.')
     ap.add_argument('inputs', nargs='+', help='HTML 파일 또는 폴더')
@@ -1421,58 +916,22 @@ def main(argv=None):
     ap.add_argument('-r', '--recursive', action='store_true', help='폴더의 하위 폴더까지 처리')
     ap.add_argument('--suffix', default='_deid', help='결과 파일 이름 뒤에 붙일 말(기본: _deid)')
     ap.add_argument('--anon-names', action='store_true', help='결과 파일 이름을 deid_001.html 형식으로 바꿈')
-    ap.add_argument('--mode', choices=('scramble', 'mask'), default='scramble',
-                    help='scramble: 무작위 글자(기본), mask: 같은 글자 반복(가가가, xxx, 000)')
-    ap.add_argument('--seed', type=int, help='난수 시드. 같은 시드면 같은 결과(기본: 매번 무작위)')
-    ap.add_argument('--consistent', action='store_true', help='같은 단어는 문서 안에서 같은 가짜 단어로 바꿈')
+    ap.add_argument('--mode', choices=('lorem', 'scramble', 'mask'), default='lorem',
+                    help='lorem: 자연스러운 채움 글(기본), scramble: 글자 단위 무작위, mask: 같은 글자 반복(가가가, xxx)')
+    ap.add_argument('--style', choices=('formal', 'plain', 'polite'), default='formal',
+                    help='lorem 의 문장 끝 서술어: formal(~합니다, 기본), plain(~한다), polite(~해요)')
+    ap.add_argument('--seed', type=int, help='난수 시드. 같은 시드면 같은 결과(기본: 매번 무작위, 출력하지 않음)')
     ap.add_argument('--keep', action='append', default=[], metavar='SELECTORS',
                     help='글자를 유지할 요소. 예: "button,nav,.toc,#menu,pre.code"')
     ap.add_argument('--keep-words', action='append', default=[], metavar='WORDS',
-                    help='그대로 둘 단어. 예: "요약,근거,@ui_words.txt"')
-    ap.add_argument('--only-terms', action='append', default=[], metavar='TERMS',
-                    help='이 단어들만 치환하고 나머지는 유지(이름 목록 등). 같은 단어는 같은 가짜 단어가 됨')
-    ap.add_argument('--keep-classes', default='', metavar='CLASSES',
-                    help='치환하지 않을 문자 분류: hangul, latin, digit, cjk, kana, other. 예: "digit,latin"')
+                    help='그대로 둘 단어(메뉴 이름 등). 예: "요약,근거,@ui_words.txt"')
     ap.add_argument('--attrs', default=DEFAULT_ATTRS, help='치환할 속성 이름 목록')
     ap.add_argument('--urls', choices=('scramble', 'keep'), default='scramble',
                     help='링크 주소(<a href>, <form action> 등) 처리. scramble: scheme과 #id 이동은 두고 글자를 바꿈(기본)')
-    ap.add_argument('--comments', choices=('scramble', 'remove', 'keep'), default='scramble',
-                    help='HTML 주석 처리(기본: scramble)')
-    g = ap.add_argument_group('견본 변환(날짜·숫자)',
-                              '진짜 같은 견본 문서를 만들 때 쓴다. 날짜 간격과 숫자 관계가 남으므로 강한 비식별화가 아니다.')
-    g.add_argument('--sample', action='store_true',
-                   help='--shift-dates --keep-weekday --numbers consistent 를 한 번에 켬')
-    g.add_argument('--shift-dates', action='store_true',
-                   help='날짜를 모두 같은 날수만큼 옮김(YYYY-MM-DD, YYYY년 M월 D일, M월 D일, Dec 10, 2026 등)')
-    g.add_argument('--date-shift-range', default='-365:365', metavar='LO:HI',
-                   help='이동 날수를 고를 범위(기본: -365:365, 7일 미만은 제외)')
-    g.add_argument('--keep-weekday', action='store_true',
-                   help='7의 배수만큼 옮겨 요일을 유지(문장의 "수요일"과 맞음, 대신 요일 패턴이 남음)')
-    g.add_argument('--md-dates', action='store_true',
-                   help='12/10, 10-29 같은 짧은 날짜도 옮김. 문서의 다른 날짜와 가까운 달일 때만 날짜로 봄(분수와 구분)')
-    g.add_argument('--numbers', choices=('random', 'consistent', 'scale'), default='random',
-                   help='random: 숫자를 무작위로(기본), consistent: 같은 숫자는 같은 가짜 숫자로(자릿수 유지), '
-                        'scale: 모든 숫자에 같은 배율을 곱해 비율 유지(위험: 숫자 하나로 배율이 드러남)')
-    g.add_argument('--key', help='비밀 키. 같은 키면 실행과 문서가 달라도 같은 이동 날수·숫자 대응을 씀')
-    n = ap.add_argument_group('가짜 이름(가명)',
-                              '목록의 사람 이름·조직명을 같은 글자 수의 그럴듯한 가짜 이름으로 바꾼다.')
-    n.add_argument('--people', action='append', default=[], metavar='NAMES',
-                   help='사람 이름 목록. 예: "홍길동,Jane Doe,@people.txt"')
-    n.add_argument('--orgs', action='append', default=[], metavar='NAMES',
-                   help='조직명 목록. 예: "주식회사 한빛전자,Acme Corp.,@orgs.txt"(법인 표기를 뺀 이름도 함께 바뀜)')
-    n.add_argument('--name-variants', action='store_true',
-                   help='이름 일부도 바꿈: 한국어 세 글자 이름의 성을 뺀 이름, 영문 이름·성 각각(흔한 낱말과 겹칠 수 있음)')
-    n.add_argument('--detect', default='', metavar='TYPES',
-                   help='개인정보 패턴을 찾아 형식을 유지한 가짜 값으로 바꿈: email, phone, rrn(주민·외국인등록번호), '
-                        'card(Luhn 검증), bizno(사업자등록번호, 검증), license(운전면허번호), ip. '
-                        '"all" 은 ip 를 뺀 전부')
-    n.add_argument('--text', choices=('scramble', 'keep'), default='scramble',
-                   help='목록 밖의 글을 무작위 글자로 바꿀지(기본) 그대로 둘지(keep: 가명 처리만)')
-    n.add_argument('--mapping-out', metavar='JSON', help='원래 이름 → 가짜 이름 대응표를 저장(공유 금지)')
-    n.add_argument('--restore', metavar='JSON',
-                   help='대응표로 입력 파일의 가짜 이름을 원래 이름으로 되돌림(HTML·텍스트 모두, 다른 처리는 안 함)')
-    ap.add_argument('--images', choices=('keep', 'placeholder'), default='keep',
-                    help='placeholder: base64 내장 이미지를 같은 크기의 회색 그림으로 교체')
+    ap.add_argument('--comments', choices=('remove', 'scramble', 'keep'), default='remove',
+                    help='HTML 주석 처리(기본: remove)')
+    ap.add_argument('--images', choices=('placeholder', 'keep'), default='placeholder',
+                    help='base64 내장 이미지: placeholder 는 같은 크기의 회색 그림으로 교체(기본)')
     ap.add_argument('--check', action='append', default=[], metavar='TERMS',
                     help='결과에 남으면 안 되는 단어. 남은 횟수를 보고하고, 남으면 종료 코드 1')
     ap.add_argument('--encoding', help='입력 인코딩 강제 지정(기본: 자동 감지, 같은 인코딩으로 저장)')
@@ -1481,52 +940,13 @@ def main(argv=None):
 
     args.keep = parse_selectors(split_list(args.keep))
     args.keep_words = split_list(args.keep_words)
-    args.only_terms = split_list(args.only_terms)
     args.check = split_list(args.check)
-    args.detect = split_list([args.detect])
-    if 'all' in args.detect:
-        args.detect = sorted((set(args.detect) - {'all'}) | set(PII_ALL))
-    bad_detect = set(args.detect) - set(PII_LABELS)
-    if bad_detect:
-        ap.error(f'알 수 없는 탐지 종류: {", ".join(sorted(bad_detect))}')
-    args.people = split_list(args.people)
-    args.orgs = split_list(args.orgs)
     args.attrs = {a.lower() for a in split_list([args.attrs])}
-    args.keep_classes = set(split_list([args.keep_classes]))
-    bad = args.keep_classes - {'hangul', 'latin', 'digit', 'cjk', 'kana', 'other'}
-    if bad:
-        ap.error(f'알 수 없는 문자 분류: {", ".join(sorted(bad))}')
 
-    if args.restore:
-        return restore_files(args)
     files = collect_inputs(args.inputs, args.recursive, args.suffix)
     if not files:
         raise SystemExit('처리할 HTML 파일이 없다.')
     base_seed = args.seed if args.seed is not None else int.from_bytes(os.urandom(4), 'big')
-    if args.sample:
-        args.shift_dates = args.keep_weekday = True
-        if args.numbers == 'random':
-            args.numbers = 'consistent'
-    # 견본 변환·가짜 이름은 원래 값으로 가짜 값을 계산한다. 키가 없으면 이번 실행에서만 쓰는 비밀 값을
-    # 만들어 쓰고 출력하지 않는다. --seed 로만 고정하면 시드를 아는 사람이 결과를 되짚을 수 있다.
-    derived = args.shift_dates or args.numbers != 'random' or args.people or args.orgs or args.detect
-    key = args.key
-    if derived and key is None:
-        if args.seed is None:
-            key = secrets.token_hex(32)
-        else:
-            print('경고: --key 없이 --seed 로 견본 변환·가짜 이름을 고정했다. 시드를 아는 사람은 같은 시드로 '
-                  '원래 날짜·숫자·이름을 되짚을 수 있으므로, 재현이 필요하면 추측하기 어려운 --key 를 쓴다.')
-    try:
-        lo, hi = (int(x) for x in args.date_shift_range.split(':'))
-    except ValueError:
-        ap.error('--date-shift-range 는 LO:HI 형식의 정수여야 한다. 예: -365:365')
-    dn = DateNumberTransformer(base_seed, key, args.shift_dates, (min(lo, hi), max(lo, hi)),
-                               args.keep_weekday, args.md_dates, args.numbers)
-    ps = Pseudonymizer(base_seed, key, args.people, args.orgs, args.name_variants, args.detect) \
-        if (args.people or args.orgs or args.detect) else None
-    if args.text == 'keep' and not (ps or dn.active or args.only_terms):
-        ap.error('--text keep 은 --people/--orgs, --detect, 견본 변환, --only-terms 중 하나와 함께 써야 한다.')
 
     ok = True
     for i, src in enumerate(files, 1):
@@ -1535,34 +955,8 @@ def main(argv=None):
             print(f'\n[{src.name}] 건너뜀: 결과 경로가 원본과 같다.')
             ok = False
             continue
-        ok &= process(src, dst, args, base_seed + i - 1, dn, ps)
-    if ps is not None and args.mapping_out and not args.dry_run:
-        ps.save(args.mapping_out)
-        print(f'\n대응표 저장: {args.mapping_out} (원래 값을 되찾는 열쇠이므로 공유하지 않는다)')
+        ok &= process(src, dst, args, base_seed + i - 1)
     return 0 if ok else 1
-
-
-def restore_files(args):
-    mapping = json.loads(Path(args.restore).read_text(encoding='utf-8-sig'))
-    files = [Path(p) for p in args.inputs]
-    for p in files:
-        if not p.is_file():
-            raise SystemExit(f'입력 파일을 찾을 수 없다: {p}')
-    for p in files:
-        text, enc = read_html(p, args.encoding)
-        restored, count = restore_text(text, mapping)
-        if args.output and len(files) == 1 and Path(args.output).suffix:
-            dst = Path(args.output)
-        else:
-            dst = (Path(args.output) if args.output else p.parent) / f'{p.stem}_restored{p.suffix}'
-        if dst.resolve() == p.resolve():
-            print(f'[{p.name}] 건너뜀: 결과 경로가 원본과 같다.')
-            continue
-        if not args.dry_run:
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            dst.write_bytes(restored.encode(enc, errors='xmlcharrefreplace'))
-        print(f'[{p.name}] -> {dst}: 가짜 값 {count}곳을 원래 값으로 되돌렸다.')
-    return 0
 
 
 if __name__ == '__main__':
