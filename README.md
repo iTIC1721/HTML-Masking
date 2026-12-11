@@ -126,15 +126,6 @@ python deidentify_html.py AI답변.txt --restore map.json
 
 </details>
 
-## 개발
-
-```bash
-python -m unittest discover -s tests -v
-```
-
-테스트는 표준 라이브러리 `unittest`만 사용하며, GitHub Actions에서 Windows·macOS·Linux와 Python 3.10·3.13, Faker 설치 환경으로 실행한다.
-README의 예시 이미지는 `examples/sample_report.html`을 각 단계로 바꾼 결과를 캡처한 것이다.
-
 ## 라이선스
 
 [MIT](LICENSE)
