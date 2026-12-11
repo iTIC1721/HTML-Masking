@@ -99,26 +99,70 @@ def char_key(c):
 
 
 # ---------------------------------------------------------------- 2단계: 채움 글 생성
-# Korem Ipsum(github.com/sei0/korem-ipsum, MIT)의 방식을 참고했다. 한자어처럼 보이는 음절을
-# 조합해 가짜 명사를 만들고, 받침에 맞는 조사와 문장 끝 서술어를 붙인다. 낱말 목록은 직접 작성했다.
-# 원문에서 가져오는 것은 어절의 글자 수와 띄어쓰기·문장 부호 위치뿐이다.
+# Korem Ipsum(github.com/sei0/korem-ipsum, MIT)의 방식을 참고했다. 문장의 대부분을 실제 문장 틀
+# (서술어, 꾸밈말, 조사)로 채우고 명사 자리에만 무관한 낱말을 넣는다. 어절마다 문장 안 역할(주제어,
+# 목적어, 꾸밈말, 연결형, 서술어)을 정하고, 표 칸·제목처럼 문장이 아닌 글은 조사 없는 명사구로 채운다.
+# 원문에서 가져오는 것은 어절의 글자 수와 띄어쓰기·문장 부호 위치뿐이다. 낱말 목록은 직접 작성했다.
 
-KO_HEAD = ('가감개거검결경계고공과관교구규기내노단대도동마명모문미반발방배변보복부분비사상생서선설성'
-           '소수시신실안양연영예완외운원유의이인자재전정제조주지진차참처체초추출통투특판평표하한해행현형화확회효후')
-KO_TAIL = ('가각값계과관구권규기단도량력로록료류률면명목물법부비사상서선성세소수순식실안업역용원율의자장적'
-           '전점정제지질집차책체축치칙표품학항형화회')
-KO_ONE = '값건곳길면방선수안양점축칸판표항틀폭층장몫'
-KO_ADV = {1: '더 또 잘 꼭 곧 및 등 각 총 약 즉 단'.split(),
-          2: '모두 다시 함께 바로 매우 특히 먼저 이미 아직 항상 다만 또한 주로 각각 서로 이제'.split(),
-          3: '그리고 하지만 따라서 그러나 그래서 실제로 대체로 무엇보다'.split()}
 KO_COUNTERS = '개명건번회차주장권배점위층호곳쪽편대'
 # 받침 종류(other, none, rieul)에 따라 고르는 조사. ㄹ받침은 '으로/로'에서만 받침 없음처럼 '로'를 쓴다.
 KO_PARTICLE_1 = [('은', '는', '은'), ('이', '가', '이'), ('을', '를', '을'), ('과', '와', '과'),
                  ('의', '의', '의'), ('에', '에', '에'), ('도', '도', '도'), ('만', '만', '만')]
 KO_PARTICLE_2 = [('으로', '로', '로'), ('에서', '에서', '에서'), ('까지', '까지', '까지'), ('부터', '부터', '부터'),
                  ('처럼', '처럼', '처럼'), ('보다', '보다', '보다'), ('에게', '에게', '에게'), ('마다', '마다', '마다')]
-KO_ENDINGS = {'formal': ['합니다', '됩니다', '입니다'], 'plain': ['한다', '된다', '이다'], 'polite': ['해요', '돼요']}
-KO_CONNECT = ['하고', '하며', '되어', '하여', '해서']
+CASES = {'topic': ('은', '는', '은'), 'subj': ('이', '가', '이'), 'obj': ('을', '를', '을'),
+         'with': ('과', '와', '과'), 'gen': ('의', '의', '의'), 'loc': ('에', '에', '에'), 'also': ('도', '도', '도'),
+         'loc2': ('에서', '에서', '에서'), 'dir': ('으로', '로', '로'), 'from': ('부터', '부터', '부터'),
+         'to': ('까지', '까지', '까지')}
+
+# 낱말 목록(직접 작성). 업무·기술 문서에 흔한 일반 낱말이며, 원문과는 무관하게 무작위로 고른다.
+KO_NOUNS = (
+    '일 것 수 점 값 안 때 곳 면 표 '
+    '설정 기능 화면 결과 기준 항목 구조 요소 과정 방식 범위 단계 영역 정보 자료 목록 계획 일정 목표 품질 '
+    '성능 속도 비용 효율 옵션 모듈 버전 파일 폴더 계정 권한 메뉴 버튼 양식 문서 검색 조건 순서 상태 기록 '
+    '이력 알림 연결 환경 정책 규칙 형식 표시 입력 출력 요청 응답 서버 장치 도구 작업 업무 회의 부서 조직 '
+    '고객 제품 상품 주문 배송 재고 매출 예산 지표 통계 기간 주기 대상 내용 영향 효과 방법 기술 '
+    '사용자 관리자 데이터 서비스 시스템 프로그램 이용자 결과물 기본값 설정값 작업량 처리량 사용량 정확도 '
+    '안정성 효율성 접근성 호환성 신뢰성 확장성 일관성 가용성 완성도 만족도 참여율 전환율 응답률 진행률 '
+    '템플릿 플랫폼 콘텐츠 리포트 이벤트 메시지 대시보드 프로세스 카테고리 네트워크 우선순위 체크리스트'
+).split()
+KO_NOUN_SUFFIX = '값율량화별용표안'
+# 하다·되다가 모두 붙는 낱말(동작)과 하다만 붙는 낱말(상태)
+KO_VERBAL = ('설정 확인 적용 변경 진행 반영 검토 개선 제공 지원 관리 처리 완료 준비 점검 분석 정리 공유 요청 '
+             '수정 추가 등록 저장 연동 측정 배포 운영 구성 선택 활용 유지 보완 조정 검증 실행 비교 정의 표시 '
+             '입력 생성 활성화 최적화 자동화 표준화 단순화 고도화 시각화 안정화').split()
+KO_STATIVE = '필요 중요 가능 적합 유용 충분 명확 간단 다양 동일 원활'.split()
+KO_ADVERBS = ('더 또 잘 꼭 곧 다 각 즉 모두 다시 함께 바로 매우 특히 먼저 이미 아직 항상 주로 각각 서로 이제 직접 '
+              '자주 쉽게 즉시 충분히 정확히 간단히 빠르게 실제로 대체로 자동으로 별도로 효과적으로 지속적으로 '
+              '안정적으로 일반적으로 순차적으로').split()
+KO_CONJ = '즉 또한 다만 특히 한편 결국 물론 그리고 하지만 그러나 따라서 그래서 게다가 실제로 반면에 더욱이 그럼에도'.split()
+KO_DETERMINERS = '각 모든 기존 주요 전체 해당 일부 새로운 다양한 추가적인'.split()
+KO_FINAL = {   # 말투별 서술어 어미(앞에 동작 낱말이 붙음)와 단독 서술어
+    'formal': {'do': ['합니다', '했습니다', '하였습니다'], 'be': ['됩니다', '됐습니다', '되었습니다'],
+               'alone': ['있습니다', '없습니다', '같습니다', '많습니다', '합니다', '됩니다'],
+               'can': '있습니다', 'must': '합니다'},
+    'plain': {'do': ['한다', '했다', '하였다'], 'be': ['된다', '됐다', '되었다'],
+              'alone': ['있다', '없다', '같다', '많다', '한다', '된다'], 'can': '있다', 'must': '한다'},
+    'polite': {'do': ['해요', '했어요'], 'be': ['돼요', '됐어요'],
+               'alone': ['있어요', '없어요', '같아요', '많아요', '해요', '돼요'], 'can': '있어요', 'must': '해요'},
+}
+KO_CONNECT = ['하고', '하며', '하여', '하면', '해서', '하지만', '하므로', '하도록', '했지만']
+KO_CONNECT_BE = ['되어', '되며', '되면', '되고', '되도록', '되지만']
+# 문장 안에서 다음 어절의 역할을 고르는 확률(Korem Ipsum의 문장 틀을 역할 단위로 나눈 것)
+ROLE_NEXT = {
+    'start': [('conj', .15), ('topic', .4), ('subj', .2), ('adn', .15), ('adv', .1)],
+    'conj': [('topic', .5), ('subj', .3), ('adn', .2)],
+    'topic': [('obj', .3), ('loc', .2), ('adn', .2), ('adv', .15), ('gen', .15)],
+    'subj': [('obj', .3), ('loc', .2), ('adn', .2), ('adv', .15), ('gen', .15)],
+    'obj': [('adv', .2), ('adn', .3), ('loc', .2), ('subj', .2), ('with', .1)],
+    'loc': [('obj', .35), ('adn', .3), ('adv', .15), ('subj', .2)],
+    'adv': [('obj', .3), ('adn', .35), ('loc', .2), ('subj', .15)],
+    'adn': [('topic', .2), ('subj', .25), ('obj', .35), ('loc', .2)],
+    'gen': [('obj', .4), ('subj', .3), ('loc', .3)],
+    'with': [('obj', .4), ('subj', .3), ('adn', .3)],
+    'conn': [('topic', .2), ('subj', .3), ('obj', .3), ('adv', .2)],
+}
+
 LOREM_WORDS = (
     'lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore '
     'magna aliqua enim ad minim veniam quis nostrud exercitation ullamco laboris nisi aliquip ex ea commodo '
@@ -143,6 +187,11 @@ UNIT_RANGE = {'년': None, '월': (1, 12), '일': (1, 28), '시': (0, 23), '분'
 SENTENCE_END = '.?!。'
 
 
+def _is_end(c):
+    """문장 끝 부호인지. 빈 문자열(글 조각의 끝)은 문장 끝으로 보지 않는다."""
+    return bool(c) and c in SENTENCE_END
+
+
 def final_class(word):
     """마지막 한글 음절의 받침 종류(none, rieul, other). 한글로 끝나지 않으면 None."""
     if not word or not 0xAC00 <= ord(word[-1]) <= 0xD7A3:
@@ -156,8 +205,61 @@ def _pick_particle(noun, table, rng):
     return trio[{'other': 0, 'none': 1, 'rieul': 2}[final_class(noun) or 'none']]
 
 
+def _attach(noun, trio):
+    return noun + trio[{'other': 0, 'none': 1, 'rieul': 2}[final_class(noun) or 'none']]
+
+
+def _by_len(words):
+    out = {}
+    for w in words:
+        out.setdefault(len(w), []).append(w)
+    return out
+
+
+NOUNS_BY_LEN = _by_len(KO_NOUNS)
+VERBAL_BY_LEN = _by_len(KO_VERBAL)
+STATIVE_BY_LEN = _by_len(KO_STATIVE)
+ADV_BY_LEN = _by_len(KO_ADVERBS)
+CONJ_BY_LEN = _by_len(KO_CONJ)
+DET_BY_LEN = _by_len(KO_DETERMINERS)
+
+
+def plan_roles(lengths, afters, rng, can_len=4):
+    """한 글 조각의 한글 어절마다 역할을 정한다. 문장 끝은 서술어, 쉼표 앞은 연결형, 그 밖은 역할 사슬로."""
+    roles = [None] * len(lengths)
+    prose = any(_is_end(a) for a in afters) or len(lengths) >= 10
+    if not prose:                                   # 표 칸·제목·라벨: 조사 없는 명사구
+        return ['label'] * len(lengths)
+    prev = 'start'
+    i = 0
+    while i < len(lengths):
+        if _is_end(afters[i]):
+            roles[i] = 'final'
+            # 마지막 세 어절이 [x, 1, 4] 꼴이면 '~할 수 있습니다'
+            if (i >= 2 and roles[i - 1] != 'final' and lengths[i - 1] == 1 and lengths[i] == can_len
+                    and lengths[i - 2] >= 3 and rng.random() < 0.7):
+                roles[i - 2], roles[i - 1], roles[i] = 'can_adn', 'su', 'can'
+            prev = 'start'
+        elif afters[i] == ',':
+            roles[i] = 'conn'
+            prev = 'conn'
+        elif afters[i] == ':':
+            roles[i] = 'label'
+        else:
+            choices = ROLE_NEXT.get(prev, ROLE_NEXT['start'])
+            x, acc = rng.random(), 0.0
+            for role, p in choices:
+                acc += p
+                if x <= acc:
+                    break
+            roles[i] = role
+            prev = role
+        i += 1
+    return roles
+
+
 class LoremFiller:
-    """원문과 무관한 자연스러운 채움 글로 같은 길이의 글자를 만든다."""
+    """원문과 무관한 자연스러운 채움 글로 같은 길이의 어절을 만든다."""
 
     def __init__(self, rnd, style='formal'):
         self.rnd = rnd
@@ -175,71 +277,145 @@ class LoremFiller:
             return False
         return self.allowed is None or all(c in self.allowed for c in word)
 
-    def _retry(self, make, n):
-        for _ in range(40):
+    def _retry(self, make, n, tries=40):
+        for _ in range(tries):
             w = make()
-            if len(w) == n and self._ok(w):
+            if w and len(w) == n and self._ok(w):
                 return w
         return None
 
+    # ---- 낱말 만들기
     def noun(self, n):
         r = self.rnd
-        if n == 1:
-            return r.choice(KO_ONE)
-        mid = KO_HEAD + KO_TAIL
-        return r.choice(KO_HEAD) + ''.join(r.choice(mid) for _ in range(n - 2)) + r.choice(KO_TAIL)
+        if n <= 0:
+            return ''
+        x = r.random()
+        if n in NOUNS_BY_LEN and x < 0.7:
+            return r.choice(NOUNS_BY_LEN[n])
+        if n == 3 and x < 0.85:
+            return r.choice(NOUNS_BY_LEN[2]) + r.choice(KO_NOUN_SUFFIX)
+        if n == 2:
+            return r.choice(NOUNS_BY_LEN[2])
+        if n >= 4:                                           # 낱말을 이어 붙인 합성 명사(설정항목, 운영기준)
+            a = r.randint(2, min(3, n - 2)) if n >= 5 else 2
+            return self.noun(a) + self.noun(n - a)
+        if n == 2:
+            return r.choice(NOUNS_BY_LEN[1]) + r.choice(KO_NOUN_SUFFIX)
+        return r.choice(NOUNS_BY_LEN.get(n) or NOUNS_BY_LEN[1])
 
-    def hangul(self, n, before, after):
-        """n 음절 어절. before/after 는 붙어 있는 앞·뒤 글자(문맥 판단용)."""
+    def _np(self, n, case):
+        trio = CASES[case]
+        plen = len(trio[0]) if case != 'dir' else None
+        if case == 'dir':                       # 으로/로: 받침에 따라 길이가 다르다
+            for _ in range(10):
+                stem = self.noun(n - 1)
+                if final_class(stem) in ('none', 'rieul'):
+                    return stem + '로'
+                stem = self.noun(n - 2)
+                if stem and final_class(stem) == 'other':
+                    return stem + '으로'
+            return None
+        if n - plen < 1:
+            return None
+        return _attach(self.noun(n - plen), trio)
+
+    def _verbal(self, k, stative=False):
+        pool = STATIVE_BY_LEN if stative else VERBAL_BY_LEN
+        if k in pool:
+            return self.rnd.choice(pool[k])
+        if k >= 3 and not stative:
+            return self.noun(k - 2) + self.rnd.choice(VERBAL_BY_LEN[2])   # 데이터 + 분석 → 데이터분석
+        return None
+
+    def make(self, role, n):
+        """역할에 맞는 n 음절 어절을 하나 만든다(만들 수 없으면 None)."""
+        r = self.rnd
+        st = KO_FINAL[self.style]
+        if role in ('topic', 'subj', 'obj', 'loc', 'gen', 'with', 'also'):
+            if n == 2 and r.random() < 0.55:          # 두 음절 어절은 부사·관형사·명사도 섞는다
+                return r.choice(ADV_BY_LEN[2] + DET_BY_LEN[2] + NOUNS_BY_LEN[2])
+            case = role if role != 'loc' else r.choice(['loc', 'loc', 'loc2', 'dir'])
+            return self._np(n, case)
+        if role == 'label':
+            if n == 1 and r.random() < 0.1:
+                return r.choice(['및', '등'])
+            return self.noun(n)
+        if role == 'adv':
+            return r.choice(ADV_BY_LEN[n]) if n in ADV_BY_LEN else None
+        if role == 'conj':
+            return r.choice(CONJ_BY_LEN[n]) if n in CONJ_BY_LEN else None
+        if role == 'adn':
+            x = r.random()
+            if x < 0.25 and n in DET_BY_LEN:
+                return r.choice(DET_BY_LEN[n])
+            if x < 0.4:
+                s = self._verbal(n - 1, stative=True)
+                return s + '한' if s else None
+            end = r.choice(['하는', '되는', '한', '된', '할'])
+            v = self._verbal(n - len(end))
+            return v + end if v else None
+        if role == 'conn':
+            end = r.choice(KO_CONNECT + KO_CONNECT_BE)
+            v = self._verbal(n - len(end))
+            return v + end if v else self._np(n, 'with')
+        if role == 'can_adn':
+            v = self._verbal(n - 1)
+            return v + '할' if v else None
+        if role == 'su':
+            return '수' if n == 1 else None
+        if role == 'can':
+            return st['can'] if len(st['can']) == n else None
+        if role == 'final':
+            x = r.random()
+            if x < 0.55:
+                end = r.choice(st['do'] + st['be'])
+                v = self._verbal(n - len(end))
+                if v:
+                    return v + end
+            if x < 0.75:
+                end = r.choice(st['do'])
+                s = self._verbal(n - len(end), stative=True)
+                if s:
+                    return s + end
+            if x < 0.9:                                     # 명사 + 입니다/이다/예요
+                for stem_len in range(max(1, n - 3), n):
+                    stem = self.noun(stem_len)
+                    cons = final_class(stem) != 'none'
+                    cop = {'formal': '입니다', 'plain': '이다' if cons else '다',
+                           'polite': '이에요' if cons else '예요'}[self.style]
+                    if len(stem) + len(cop) == n:
+                        return stem + cop
+            alone = [w for w in st['alone'] if len(w) == n]
+            return r.choice(alone) if alone else None
+        return None
+
+    def hangul(self, n, before, after, role='label'):
+        """n 음절 어절. before/after 는 붙어 있는 앞·뒤 글자, role 은 plan_roles 가 정한 역할."""
         r = self.rnd
         if before.isdigit():                                  # 4건을, 12개, 12/10에
             def make():
                 c = r.choice(KO_COUNTERS)
                 if n == 1:
-                    return c if r.random() < 0.5 else r.choice(['에', '의', '도', '은', '는', '이', '가'])
+                    return c
                 if n == 2:
                     return c + _pick_particle(c, KO_PARTICLE_1, r)
                 return c + self.noun(n - 1)
-        elif before and ((before.isascii() and before.isalnum()) or before in ')]}"\'”’」』》>'):  # PoC를, (…)이
+            return self._retry(make, n)
+        if before and ((before.isascii() and before.isalnum()) or before in ')]}"\'”’」』》>'):  # PoC를, (…)이
             def make():
                 if n == 1:
                     return r.choice(['을', '를', '이', '가', '은', '는', '의', '에', '도'])
                 if n == 2:
                     return r.choice(['에서', '으로', '까지', '처럼', '보다', '에게'])
-                return self.plain(n)
-        elif after in SENTENCE_END and n >= 3:                # 문장 끝 서술어
-            def make():
-                end = r.choice(KO_ENDINGS[self.style])
-                if n - len(end) < 1:
-                    return self.plain(n)
-                return self.noun(n - len(end)) + end
-        elif after == ',' and n >= 3:                          # 쉼표 앞 연결형
-            def make():
-                return self.noun(n - 2) + r.choice(KO_CONNECT)
-        else:
-            def make():
-                return self.plain(n)
-        return self._retry(make, n)
-
-    def plain(self, n):
-        r = self.rnd
-        x = r.random()
-        if n in KO_ADV and x < (0.35 if n == 1 else 0.2 if n == 2 else 0.08):
-            return r.choice(KO_ADV[n])
-        if n == 1:
-            return r.choice(KO_ONE)
-        if n == 2:
-            if x < 0.6:
-                return self.noun(2)
-            stem = self.noun(1)
-            return stem + _pick_particle(stem, KO_PARTICLE_1, r)
-        if x < 0.75:
-            stem = self.noun(n - 1)
-            return stem + _pick_particle(stem, KO_PARTICLE_1, r)
-        if x < 0.9 and n >= 4:
-            stem = self.noun(n - 2)
-            return stem + _pick_particle(stem, KO_PARTICLE_2, r)
-        return self.noun(n)
+                return self.make('obj', n)
+            return self._retry(make, n)
+        w = self._retry(lambda: self.make(role, n), n, tries=25)
+        if w is None:                                         # 역할에 맞는 낱말이 없으면 명사구로
+            for fallback in ('obj', 'topic', 'loc', 'label'):
+                w = self._retry(lambda: self.make(fallback, n), n, tries=15)
+                if w:
+                    break
+        return w
 
     def latin(self, word):
         for _ in range(20):
@@ -1001,7 +1177,8 @@ class Scrambler:
             warnings.append('종류가 적은 글자는 문서에 있던 글자끼리만 섞었다: ' + ', '.join(small))
         hangul = self.seen.get('hangul', set())
         self.filler.set_allowed(hangul)
-        self.filler.banned = self.doc_tokens
+        # 한 음절 낱말(수, 것, 점)은 원문 내용을 드러내지 않으므로 금지 목록에서 뺀다.
+        self.filler.banned = {w for w in self.doc_tokens if len(w) >= 2}
         if self.mode == 'lorem' and hangul and self.filler.allowed is None:
             warnings.append('문서에 쓰인 한글 음절이 적어(200개 미만) 내장 글꼴에 있는지 확인하지 않고 채움 글을 만들었다.')
         return warnings
@@ -1047,6 +1224,17 @@ class Scrambler:
             if not kept or sp[0] >= kept[-1][1]:
                 kept.append(sp)
         spans = kept
+        # 문장 단위로 한글 어절의 역할(주제어, 목적어, 꾸밈말, 서술어 등)을 미리 정한다.
+        attached = lambda b: b.isdigit() or (b.isascii() and b.isalnum()) or b in ')]}"\'”’」』》>'  # noqa: E731
+        plan = []
+        for m in TOKEN_RE.finditer(t):
+            if '가' <= m.group()[0] <= '힣' and not any(s0 <= m.start() < s1 for s0, s1, _ in spans):
+                before = t[m.start() - 1] if m.start() else ''
+                if not (before and attached(before)):
+                    plan.append((m.start(), len(m.group()), t[m.end()] if m.end() < len(t) else ''))
+        can_len = len(KO_FINAL[f.style]['can'])
+        roles = dict(zip((p[0] for p in plan),
+                         plan_roles([p[1] for p in plan], [p[2] for p in plan], self.rnd, can_len)))
         out, pos, si = [], 0, 0
         for m in TOKEN_RE.finditer(t):
             while si < len(spans) and spans[si][1] <= m.start():
@@ -1067,7 +1255,7 @@ class Scrambler:
             after = t[m.end()] if m.end() < len(t) else ''
             c0 = tok[0]
             if '가' <= c0 <= '힣':
-                new = f.hangul(len(tok), before, after) or self.word(tok)
+                new = f.hangul(len(tok), before, after, roles.get(m.start(), 'label')) or self.word(tok)
             elif c0.isascii() and c0.isalpha():
                 new = f.latin(tok)
             elif after == '%' and len(tok) == 3 and before != '.':

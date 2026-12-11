@@ -134,13 +134,27 @@ class TestLayout(Base):
 
 class TestLorem(Base):
     def test_sentence_end_and_style(self):
-        html = '<p>가나다 라마바사 아자차카타.</p>'
-        for style, ends in (('formal', ('합니다', '됩니다', '입니다')), ('plain', ('한다', '된다', '이다')),
-                            ('polite', ('해요', '돼요'))):
-            for seed in range(5):
+        html = '<p>가나다 라마바사 아자차카타 파하거너.</p>'
+        for style, end in (('formal', '니다'), ('plain', '다'), ('polite', '요')):
+            for seed in range(8):
                 out, _, _ = self.run_tool(html, '--seed', str(seed), '--style', style)
                 last = re.search(r'([가-힣]+)\.</p>', out).group(1)
-                self.assertTrue(last.endswith(ends), (style, last))
+                self.assertTrue(last.endswith(end), (style, last))
+
+    def test_labels_are_bare_nouns(self):
+        nouns = set(D.KO_NOUNS)
+        compound = re.compile('^(%s)+$' % '|'.join(sorted(nouns | set(D.KO_NOUN_SUFFIX), key=len, reverse=True)))
+        for seed in range(6):
+            out, _, _ = self.run_tool('<td>결제 연동</td><th>회원 가입 화면</th>', '--seed', str(seed))
+            for word in HANGUL_RE.findall(out):
+                self.assertRegex(word, compound)          # 조사·서술어 없이 명사만
+
+    def test_connective_before_comma(self):
+        ends = tuple(D.KO_CONNECT + D.KO_CONNECT_BE + ['과', '와'])
+        for seed in range(6):
+            out, _, _ = self.run_tool('<p>가나다라 마바사아, 자차카 타파하.</p>', '--seed', str(seed))
+            word = re.search(r'([가-힣]+),', out).group(1)
+            self.assertTrue(word.endswith(ends), word)
 
     def test_particles_follow_final_consonant(self):
         rng = random.Random(0)
