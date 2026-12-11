@@ -63,6 +63,9 @@
 - 대응표(--mapping-out)는 원래 이름을 되찾는 열쇠다. 문서와 함께 공유하지 않는다.
 - --restore 는 가짜 이름과 같은 글자열을 모두 되돌린다. 가짜 이름이 우연히 일반 낱말과 같으면
   그 낱말도 바뀌므로 결과를 확인한다.
+- 가짜 이름과 --numbers consistent 의 가짜 숫자는 마지막 소리의 받침 종류(없음, ㄹ, 그 밖)를 원래 값과
+  맞춘다. 뒤에 붙은 조사(이/가, 을/를, 으로/로)가 그대로 맞고, --restore 로 되돌려도 맞다.
+  대신 원래 이름의 마지막 받침 종류(세 가지 중 하나)는 드러난다. --numbers scale 은 맞추지 않는다.
 - 목록에 없는 이름은 찾지 못한다. 자동 탐지는 아직 지원하지 않는다.
 
 목록 인자(--keep, --keep-words, --only-terms, --check, --attrs, --people, --orgs)는 쉼표로 구분한다.
@@ -306,6 +309,31 @@ class Scrambler:
         return f'&#x{ord(new):X};' if body[1] in 'xX' else f'&#{ord(new)};'
 
 
+# ---------------------------------------------------------------- 받침 종류(조사 맞춤)
+# 바꾼 말 뒤의 조사(이/가, 은/는, 을/를, 과/와, 으로/로)가 그대로 맞도록, 가짜 값의 마지막 소리를
+# 원래 값과 같은 받침 종류로 고른다. ㄹ받침은 '으로/로'에서 받침 없음과 같이 '로'를 쓰므로 따로 나눈다.
+DIGIT_FINAL = {'0': 'other', '1': 'rieul', '2': 'none', '3': 'other', '4': 'none',   # 영 일 이 삼 사
+               '5': 'none', '6': 'other', '7': 'rieul', '8': 'rieul', '9': 'none'}  # 오 육 칠 팔 구
+
+
+def final_class(word):
+    """마지막 한글 음절의 받침 종류(none, rieul, other). 한글로 끝나지 않으면 None."""
+    if not word or not 0xAC00 <= ord(word[-1]) <= 0xD7A3:
+        return None
+    jong = (ord(word[-1]) - 0xAC00) % 28
+    return 'none' if jong == 0 else 'rieul' if jong == 8 else 'other'
+
+
+def number_final_class(intpart, dec=''):
+    """숫자를 한국어로 읽을 때 마지막 소리의 받침 종류. 10, 200처럼 0으로 끝나면 십·백·천·만(받침 있음)."""
+    if dec:
+        return DIGIT_FINAL[dec[-1]]
+    digits = intpart.replace(',', '')
+    if not digits.strip('0') or digits.endswith('0'):
+        return 'other'
+    return DIGIT_FINAL[digits[-1]]
+
+
 # ---------------------------------------------------------------- 날짜·숫자 견본 변환
 
 EN_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August',
@@ -467,15 +495,20 @@ class DateNumberTransformer:
                 new = ip.zfill(len(digits)) + ('.' + dp if dp else '')
             return new
         # consistent: 같은 숫자는 늘 같은 가짜 숫자. 자릿수와 구분 기호를 유지한다.
+        # 읽을 때 마지막 소리의 받침 종류도 맞춰 뒤의 조사(3을/4를)가 어긋나지 않게 한다.
         rng = self._rng('number:' + digits + '.' + dec)
-        if set(digits) == {'0'}:
-            nd_int = digits
-        else:
-            first = digits[0] if digits[0] == '0' else str(rng.randint(1, 9))
-            nd_int = first + ''.join(str(rng.randint(0, 9)) for _ in digits[1:])
+        want = number_final_class(digits, dec)
+        for _ in range(100):
+            if set(digits) == {'0'}:
+                nd_int = digits
+            else:
+                first = digits[0] if digits[0] == '0' else str(rng.randint(1, 9))
+                nd_int = first + ''.join(str(rng.randint(0, 9)) for _ in digits[1:])
+            new_dec = ''.join(str(rng.randint(0, 9)) for _ in dec)
+            if number_final_class(nd_int, new_dec) == want and (nd_int, new_dec) != (digits, dec):
+                break
         if commas:
             nd_int = f'{int(nd_int):,}'.rjust(len(intpart), '0') if nd_int[0] != '0' else intpart
-        new_dec = ''.join(str(rng.randint(0, 9)) for _ in dec)
         return nd_int + ('.' + new_dec if dec else '')
 
     def _parse(self, m, kind):
@@ -658,7 +691,7 @@ class Pseudonymizer:
                 fake = self._en_name(name, rng, attempt)
             else:
                 fake = self._shape(name, rng)
-            if fake and fake not in used and fake != name:
+            if fake and fake not in used and fake != name and final_class(fake) == final_class(name):
                 return fake
         return self._shape(name, self._rng('person:' + name, 999))
 
@@ -710,7 +743,7 @@ class Pseudonymizer:
         for attempt in range(200):
             fcore = lead + self._shape(body, self._rng('org:' + name, attempt)) + trail
             fake = prefix + fcore + suffix
-            if fake not in used and fake != name:
+            if fake not in used and fake != name and final_class(fake) == final_class(name):
                 break
         return fake, (prefix, core, suffix, prefix, fcore, suffix)
 

@@ -313,8 +313,54 @@ class TestPseudonyms(Base):
         self.assertRegex(p.mapping['홍길동'], r'^[가-힣]{3}$')
         self.assertRegex(p.mapping['남궁민수'], r'^[가-힣]{4}$')
         self.assertRegex(p.mapping['Jane Doe'], r'^[A-Za-z\'.-]+ [A-Za-z\'.-]+$')
+        self.assertEqual(D.final_class(p.mapping['홍길동']), 'other')
+        self.assertEqual(D.final_class(p.mapping['남궁민수']), 'none')
         q = D.Pseudonymizer(2, key='k', people=['홍길동'])
         self.assertEqual(p.mapping['홍길동'], q.mapping['홍길동'])
+
+
+class TestParticles(Base):
+    """바꾼 말 뒤의 조사가 그대로 맞도록 받침 종류를 유지하는지 확인한다."""
+
+    def test_final_class(self):
+        self.assertEqual(D.final_class('철수'), 'none')
+        self.assertEqual(D.final_class('서율'), 'rieul')
+        self.assertEqual(D.final_class('길동'), 'other')
+        self.assertIsNone(D.final_class('Jane'))
+        self.assertEqual(D.number_final_class('3'), 'other')      # 삼
+        self.assertEqual(D.number_final_class('7'), 'rieul')      # 칠
+        self.assertEqual(D.number_final_class('4'), 'none')       # 사
+        self.assertEqual(D.number_final_class('1,000'), 'other')  # 천
+        self.assertEqual(D.number_final_class('2', '5'), 'none')  # 이 점 오
+
+    def test_names_keep_final_class(self):
+        names = ['홍길동', '김철수', '박서율', '최민', '남궁민수', '이하나']
+        orgs = ['미래학교', '한빛', '주식회사 한빛']
+        p = D.Pseudonymizer(1, key='k', people=names, orgs=orgs)
+        for n in names + orgs:
+            self.assertEqual(D.final_class(p.mapping[n]), D.final_class(n), (n, p.mapping[n]))
+
+    def test_numbers_keep_final_class(self):
+        dn = D.DateNumberTransformer(1, key='k', numbers='consistent')
+        dn.end_collect()
+        dn.fallback = lambda s: s
+        for num in ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '100', '2.5', '1,234', '42']:
+            out = dn.apply(num, dn.fallback, False)
+            ip, _, dp = out.partition('.')
+            oip, _, odp = num.partition('.')
+            self.assertEqual(D.number_final_class(ip, dp), D.number_final_class(oip, odp), (num, out))
+            self.assertNotEqual(out, num)
+
+    def test_sentence_particles_unchanged(self):
+        html = '<p>홍길동이 김철수를 만났고, 박서율과 3을 더했다.</p>'
+        out, _, _ = self.run_tool(html, '--people', '홍길동,김철수,박서율', '--numbers', 'consistent',
+                                  '--text', 'keep', '--key', 'k')
+        m = re.fullmatch(r'<p>([가-힣]{3})이 ([가-힣]{3})를 만났고, ([가-힣]{3})과 (\d)을 더했다\.</p>', out)
+        self.assertIsNotNone(m, out)
+        self.assertEqual(D.final_class(m.group(1)), 'other')
+        self.assertEqual(D.final_class(m.group(2)), 'none')
+        self.assertEqual(D.final_class(m.group(3)), 'rieul')
+        self.assertEqual(D.number_final_class(m.group(4)), 'other')
 
 
 if __name__ == '__main__':
