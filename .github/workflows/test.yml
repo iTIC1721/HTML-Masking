@@ -12,12 +12,20 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
         python: ['3.10', '3.13']
-    name: ${{ matrix.os }} / py${{ matrix.python }}
+        faker: [false]
+        include:
+          - os: ubuntu-latest
+            python: '3.13'
+            faker: true
+    name: ${{ matrix.os }} / py${{ matrix.python }}${{ matrix.faker && ' / faker' || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
+      - name: Install Faker
+        if: matrix.faker
+        run: pip install faker
       - name: Run tests
         env:
           PYTHONUTF8: '1'

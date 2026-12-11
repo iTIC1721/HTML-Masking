@@ -4,8 +4,10 @@
 """
 import base64
 import contextlib
+import datetime
 import importlib.util
 import io
+import json
 import random
 import re
 import struct
@@ -21,6 +23,12 @@ _spec.loader.exec_module(D)
 
 TEXT_ATTR_RE = re.compile(r'\s(title|alt|aria-label|content|value|placeholder|href|action)="[^"]*"')
 HANGUL_RE = re.compile(r'[가-힣]+')
+
+try:
+    import faker  # noqa: F401
+    HAS_FAKER = True
+except ImportError:
+    HAS_FAKER = False
 
 
 def tags(s):
@@ -189,12 +197,12 @@ class TestLorem(Base):
 
 class TestModes(Base):
     def test_mask_mode(self):
-        out, _, _ = self.run_tool('<p>홍길동 abc ABC 123</p>', '--mode', 'mask')
+        out, _, _ = self.run_tool('<p>홍길동 abc ABC 123</p>', '--level', '3', '--mask')
         self.assertEqual(out, '<p>가가가 xxx XXX 000</p>')
 
     def test_scramble_latin_width_groups(self):
         src = '<p>Lorem ipsum milling willow ITEM</p>'
-        out, _, _ = self.run_tool(src, '--seed', '3', '--mode', 'scramble')
+        out, _, _ = self.run_tool(src, '--seed', '3', '--level', '3')
         for a, b in zip(src, out):
             if a.isascii() and a.isalpha() and a not in '<>p/':
                 self.assertEqual(D.LATIN_GROUP[a], D.LATIN_GROUP[b], (a, b))
@@ -266,6 +274,239 @@ class TestUrls(Base):
     def test_urls_keep(self):
         out, _, _ = self.run_tool(self.HTML, '--urls', 'keep')
         self.assertIn('https://intranet.example.com/user/hong?id=42', out)
+
+
+class TestDatesNumbers(Base):
+    def test_date_formats_and_weekday(self):
+        html = ('<p>2026-12-10, 2026년 12월 18일 금요일, Dec 10, 2026 (Thu), 12월 31일, '
+                '2026.09.08, 회의 14:30, 88.5%, 2026년</p>')
+        out, _, _ = self.run_tool(html, '--shift-dates', '--date-shift-range', '10:10', '--level', '1')
+        self.assertEqual(out, '<p>2026-12-20, 2026년 12월 28일 월요일, Dec 20, 2026 (Sun), 1월 10일, '
+                              '2026.09.18, 회의 14:30, 88.5%, 2026년</p>')
+
+    def test_keep_weekday(self):
+        html = '<p>2026-12-10 (목)</p>'
+        out, _, _ = self.run_tool(html, '--shift-dates', '--keep-weekday', '--level', '1')
+        m = re.search(r'(\d{4})-(\d\d)-(\d\d) \((.)\)', out)
+        d = datetime.date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+        self.assertEqual(d.weekday(), 3)
+        self.assertEqual(m.group(4), '목')
+        self.assertNotEqual(d, datetime.date(2026, 12, 10))
+
+    def test_md_dates_vs_fractions(self):
+        html = '<p>보고 2026-12-03, 일정 12/10, 진행 42/49, 완료 42개, 만점 4/4</p>'
+        out, _, _ = self.run_tool(html, '--shift-dates', '--date-shift-range', '7:7', '--md-dates',
+                                  '--numbers', 'consistent', '--level', '1', '--key', 'k')
+        self.assertIn('일정 12/17', out)
+        m = re.search(r'진행 (\d+)/(\d+), 완료 (\d+)개, 만점 (\d+)/(\d+)', out)
+        self.assertEqual(m.group(1), m.group(3))          # 같은 숫자 → 같은 가짜 숫자
+        self.assertEqual(m.group(4), m.group(5))
+        self.assertEqual(len(m.group(1)), 2)
+
+    def test_consistent_number_format(self):
+        html = '<p>금액 1,234,500원, 번호 007호, 소수 3.18, 시각 09:30, 비율 85.71%, 코드 V12, R-41</p>'
+        out, _, _ = self.run_tool(html, '--numbers', 'consistent', '--level', '1', '--key', 'k')
+        self.assertRegex(out, r'금액 \d,\d{3},\d{3}원')
+        self.assertRegex(out, r'번호 0\d\d호')
+        self.assertRegex(out, r'소수 \d\.\d\d,')
+        self.assertIn('시각 09:30', out)
+        self.assertIn('비율 85.71%', out)
+        self.assertIn('코드 V12, R-41', out)             # --text keep: 영문 붙은 번호는 일반 치환(유지)
+        self.assertNotIn('1,234,500', out)
+
+    def test_key_reproducible_and_seed_warning(self):
+        html = '<p>2026-12-10 홍길동 42개</p>'
+        common = ['--sample', '--people', '홍길동', '--level', '1']
+        a = self.run_tool(html, *common, '--key', 'k', '--seed', '1', out='a.html')[0]
+        b = self.run_tool(html, *common, '--key', 'k', '--seed', '2', out='b.html')[0]
+        c = self.run_tool(html, *common, '--key', 'other', out='c.html')[0]
+        self.assertEqual(a, b)
+        self.assertNotEqual(a, c)
+        _, report, _ = self.run_tool(html, *common, '--seed', '5')
+        self.assertIn('경고: --key 없이 --seed', report)
+
+    def test_shift_range_validation(self):
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit):
+            self.run_tool('<p>2026-12-10</p>', '--shift-dates', '--date-shift-range', '1:3')
+
+
+class TestPseudonyms(Base):
+    def test_names_orgs_and_variants(self):
+        html = ('<p>홍길동님, 길동 씨, 주식회사 한빛전자, 한빛전자, (주)미래, 미래 사업, '
+                'Jane Doe, Jane</p>')
+        out, report, code = self.run_tool(
+            html, '--people', '홍길동,Jane Doe', '--orgs', '주식회사 한빛전자,(주)미래', '--level', '1', '--key', 'k')
+        self.assertEqual(code, 0)
+        self.assertNotIn('홍길동', out)
+        self.assertNotIn('한빛전자', out)
+        self.assertNotIn('Jane Doe', out)
+        self.assertIn('길동 씨', out)          # 이름 일부는 기본으로 바꾸지 않는다
+        self.assertIn('미래 사업', out)        # 두 글자 줄임형은 바꾸지 않는다
+        self.assertIn(', Jane</p>', out)
+        self.assertRegex(out, r'<p>[가-힣]{3}님, ')
+        self.assertRegex(out, r'주식회사 [가-힣]{2}전자, [가-힣]{2}전자, \(주\)[가-힣]{2}, ')
+        out2, _, _ = self.run_tool(html, '--people', '홍길동,Jane Doe', '--name-variants', '--level', '1',
+                                   '--key', 'k', out='v.html')
+        self.assertNotIn('길동 씨', out2)
+        self.assertNotIn(', Jane</p>', out2)
+
+    def test_text_keep_changes_only_names(self):
+        html = '<p title="홍길동">홍길동이 2026-12-10에 쓴 글. abc 123</p>'
+        out, _, _ = self.run_tool(html, '--people', '홍길동', '--level', '1', '--key', 'k')
+        self.assertEqual(len(out), len(html))
+        diff = [i for i, (x, y) in enumerate(zip(html, out)) if x != y]
+        name_pos = [m.start() + k for m in re.finditer('홍길동', html) for k in range(3)]
+        self.assertTrue(set(diff) <= set(name_pos))
+
+    def test_mapping_and_restore_roundtrip(self):
+        html = '<p>홍길동과 주식회사 한빛전자</p>'
+        mapping = self.tmp / 'map.json'
+        out, _, _ = self.run_tool(html, '--people', '홍길동', '--orgs', '주식회사 한빛전자', '--level', '1',
+                                  '--mapping-out', str(mapping))
+        data = json.loads(mapping.read_text(encoding='utf-8'))
+        fake_person = data['people']['홍길동']
+        fake_org = data['orgs']['주식회사 한빛전자']
+        self.assertIn(fake_person, out)
+        answer = self.tmp / 'answer.txt'
+        answer.write_text(f'{fake_person} 님은 {fake_org}와 계약한다.', encoding='utf-8')
+        with contextlib.redirect_stdout(io.StringIO()):
+            D.main([str(answer), '--restore', str(mapping)])
+        restored = (self.tmp / 'answer_restored.txt').read_text(encoding='utf-8')
+        self.assertEqual(restored, '홍길동 님은 주식회사 한빛전자와 계약한다.')
+
+    @unittest.skipUnless(HAS_FAKER, 'Faker 가 설치되어 있지 않다')
+    def test_faker_path(self):
+        p = D.Pseudonymizer(1, key='k', people=['홍길동', '남궁민수', 'Jane Doe'])
+        self.assertTrue(p.faker)
+        self.assertRegex(p.mapping['홍길동'], r'^[가-힣]{3}$')
+        self.assertRegex(p.mapping['남궁민수'], r'^[가-힣]{4}$')
+        self.assertRegex(p.mapping['Jane Doe'], r'^[A-Za-z\'.-]+ [A-Za-z\'.-]+$')
+        self.assertEqual(D.final_class(p.mapping['홍길동']), 'other')
+        self.assertEqual(D.final_class(p.mapping['남궁민수']), 'none')
+        q = D.Pseudonymizer(2, key='k', people=['홍길동'])
+        self.assertEqual(p.mapping['홍길동'], q.mapping['홍길동'])
+
+
+class TestDetect(Base):
+    HTML = ('<p>메일 gd.hong@example.co.kr, 휴대폰 010-1234-5678, 대표 02-345-6789, '
+            '국제 +82-10-9876-5432, 고객센터 1588-1234, 주민 900101-1234567, 새 번호 211015-4123456, '
+            '잘못된 날짜 991332-1234567, 카드 4111-1111-1111-1111, 무효 카드 1234-5678-9012-3456, '
+            '사업자 220-81-62517, 무효 사업자 123-45-67890, 면허 11-23-456789-01, '
+            '서버 192.168.0.10, 주문번호 20261210123456</p>')
+    VALID = ['gd.hong@example.co.kr', '010-1234-5678', '02-345-6789', '+82-10-9876-5432', '1588-1234',
+             '900101-1234567', '211015-4123456', '4111-1111-1111-1111', '220-81-62517', '11-23-456789-01']
+    INVALID = ['991332-1234567', '1234-5678-9012-3456', '123-45-67890', '20261210123456']
+
+    def test_detect_all_replaces_valid_only(self):
+        out, report, code = self.run_tool(self.HTML, '--detect', 'all', '--level', '1', '--key', 'k')
+        self.assertEqual(code, 0)
+        for v in self.VALID:
+            self.assertNotIn(v, out)
+        for v in self.INVALID:
+            self.assertIn(v, out)
+        self.assertIn('192.168.0.10', out)          # ip 는 all 에 들지 않는다
+        for v in self.VALID:                         # 탐지한 값은 보고서에 출력하지 않는다
+            self.assertNotIn(v, report)
+
+    def test_formats_preserved_and_fakes_invalid(self):
+        out, _, _ = self.run_tool(self.HTML, '--detect', 'all,ip', '--level', '1', '--key', 'k')
+        self.assertRegex(out, r'메일 [a-z]{2}\.[a-z]{4}@[a-z]{7}\.[a-z]{2}\.kr,')
+        self.assertRegex(out, r'휴대폰 010-[1-9]\d{3}-\d{4},')
+        self.assertRegex(out, r'국제 \+82-10-\d{4}-\d{4},')
+        card = re.search(r'카드 (\d{4}-\d{4}-\d{4}-\d{4}),', out).group(1)
+        self.assertFalse(D._luhn_ok(card.replace('-', '')))
+        rrn = re.search(r'주민 (\d{6}-\d{7}),', out).group(1).replace('-', '')
+        self.assertTrue(D._rrn_ok(rrn))
+        self.assertFalse(D._rrn_old_checksum_ok(rrn))
+        biz = re.search(r'사업자 (\d{3}-\d{2}-\d{5}),', out).group(1).replace('-', '')
+        self.assertFalse(D._bizno_ok(biz))
+        self.assertNotIn('192.168.0.10', out)
+        self.assertRegex(out, r'서버 \d{3}\.\d{3}\.\d\.\d\d,')
+
+    def test_detected_restore_and_script_leftover(self):
+        html = self.HTML + '<script>var o="gd.hong@example.co.kr";</script>'
+        mapping = self.tmp / 'm.json'
+        out, report, code = self.run_tool(html, '--detect', 'email,phone', '--level', '1',
+                                          '--mapping-out', str(mapping))
+        self.assertEqual(code, 1)                    # <script> 안에 남은 값이 있으면 1
+        self.assertIn('1종이 결과에 남음', report)
+        data = json.loads(mapping.read_text(encoding='utf-8'))
+        self.assertIn('gd.hong@example.co.kr', data['email'])
+        restored, count = D.restore_text(out, data)
+        self.assertEqual(restored, html)
+
+    def test_unknown_detect_type(self):
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()), \
+                self.assertRaises(SystemExit):
+            self.run_tool('<p>x</p>', '--detect', 'passport')
+
+
+class TestParticles(Base):
+    """바꾼 말 뒤의 조사가 그대로 맞도록 받침 종류를 유지하는지 확인한다."""
+
+    def test_final_class(self):
+        self.assertEqual(D.final_class('철수'), 'none')
+        self.assertEqual(D.final_class('서율'), 'rieul')
+        self.assertEqual(D.final_class('길동'), 'other')
+        self.assertIsNone(D.final_class('Jane'))
+        self.assertEqual(D.number_final_class('3'), 'other')      # 삼
+        self.assertEqual(D.number_final_class('7'), 'rieul')      # 칠
+        self.assertEqual(D.number_final_class('4'), 'none')       # 사
+        self.assertEqual(D.number_final_class('1,000'), 'other')  # 천
+        self.assertEqual(D.number_final_class('2', '5'), 'none')  # 이 점 오
+
+    def test_names_keep_final_class(self):
+        names = ['홍길동', '김철수', '박서율', '최민', '남궁민수', '이하나']
+        orgs = ['미래학교', '한빛', '주식회사 한빛']
+        p = D.Pseudonymizer(1, key='k', people=names, orgs=orgs)
+        for n in names + orgs:
+            self.assertEqual(D.final_class(p.mapping[n]), D.final_class(n), (n, p.mapping[n]))
+
+    def test_numbers_keep_final_class(self):
+        dn = D.DateNumberTransformer(1, key='k', numbers='consistent')
+        dn.end_collect()
+        dn.fallback = lambda s: s
+        for num in ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '100', '2.5', '1,234', '42']:
+            out = dn.apply(num, dn.fallback, False)
+            ip, _, dp = out.partition('.')
+            oip, _, odp = num.partition('.')
+            self.assertEqual(D.number_final_class(ip, dp), D.number_final_class(oip, odp), (num, out))
+            self.assertNotEqual(out, num)
+
+    def test_sentence_particles_unchanged(self):
+        html = '<p>홍길동이 김철수를 만났고, 박서율과 3을 더했다.</p>'
+        out, _, _ = self.run_tool(html, '--people', '홍길동,김철수,박서율', '--numbers', 'consistent',
+                                  '--level', '1', '--key', 'k')
+        m = re.fullmatch(r'<p>([가-힣]{3})이 ([가-힣]{3})를 만났고, ([가-힣]{3})과 (\d)을 더했다\.</p>', out)
+        self.assertIsNotNone(m, out)
+        self.assertEqual(D.final_class(m.group(1)), 'other')
+        self.assertEqual(D.final_class(m.group(2)), 'none')
+        self.assertEqual(D.final_class(m.group(3)), 'rieul')
+        self.assertEqual(D.number_final_class(m.group(4)), 'other')
+
+
+class TestLevels(Base):
+    def test_level1_only_options_rejected_elsewhere(self):
+        for lv in ('2', '3'):
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()), \
+                    self.assertRaises(SystemExit):
+                self.run_tool('<p>홍길동</p>', '--level', lv, '--people', '홍길동')
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()), \
+                self.assertRaises(SystemExit):
+            self.run_tool('<p>홍길동</p>', '--mask')
+
+    def test_three_levels_on_same_text(self):
+        html = '<p>담당 홍길동(gd.hong@example.co.kr)이 2026-12-10에 42건을 검토했다.</p>'
+        l1, _, _ = self.run_tool(html, '--level', '1', '--people', '홍길동', '--key', 'k', out='1.html')
+        l2, _, _ = self.run_tool(html, '--level', '2', '--seed', '1', out='2.html')
+        l3, _, _ = self.run_tool(html, '--level', '3', '--seed', '1', out='3.html')
+        self.assertRegex(l1, r'^<p>담당 [가-힣]{3}\([a-z]{2}\.[a-z]{4}@[a-z]{7}\.[a-z]{2}\.kr\)이 '
+                             r'2026-12-10에 42건을 검토했다\.</p>$')
+        for out in (l2, l3):
+            self.assertEqual(shape(out), shape(html))
+            self.assertNotIn('검토했다', out)
+            self.assertNotIn('2026', out)
+        self.assertTrue(set(HANGUL_RE.findall(l2)).isdisjoint(HANGUL_RE.findall(html)))
 
 
 if __name__ == '__main__':
